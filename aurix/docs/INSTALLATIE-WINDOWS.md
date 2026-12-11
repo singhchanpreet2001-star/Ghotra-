@@ -1,0 +1,174 @@
+# AURIX installeren op Windows – stap voor stap
+
+Je typt alle opdrachten in **PowerShell**. Openen: klik op Start, typ `PowerShell` en klik op **Windows PowerShell**.
+Een opdracht uitvoeren: kopieer de regel, plak hem in PowerShell (rechtermuisklik) en druk op **Enter**.
+
+---
+
+## Stap 1 – Drie programma's installeren (eenmalig)
+
+| Programma | Downloaden | Let op tijdens de installatie |
+|---|---|---|
+| **Python 3.13** | https://www.python.org/downloads/ | Vink onderaan **"Add python.exe to PATH"** aan |
+| **Node.js 22 LTS** | https://nodejs.org | Alle standaardkeuzes zijn goed |
+| **Git** | https://git-scm.com/download/win | Alle standaardkeuzes zijn goed |
+
+Sluit daarna PowerShell en open het opnieuw. Controleer de installatie:
+
+```powershell
+python --version
+node --version
+git --version
+```
+
+Je ziet drie versienummers. Krijg je bij `python` de Microsoft Store te zien, installeer Python dan opnieuw en vink het PATH-vakje aan.
+
+## Stap 2 – AURIX downloaden
+
+```powershell
+cd $HOME\Documents
+git clone https://github.com/singhchanpreet2001-star/Ghotra-.git
+cd Ghotra-
+git checkout claude/aurix-architecture-plan-beewfb
+```
+
+AURIX staat nu in **Documenten\Ghotra-\aurix**.
+
+## Stap 3 – Python-onderdelen installeren
+
+```powershell
+cd $HOME\Documents\Ghotra-\aurix\backend
+python -m venv .venv
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+.\.venv\Scripts\Activate.ps1
+pip install -e .
+```
+
+- Bij `Set-ExecutionPolicy` vraagt Windows misschien om bevestiging: typ `J` (of `Y`) en druk op Enter.
+- Na `Activate.ps1` staat **(.venv)** vooraan de regel. Zo hoort het.
+- `pip install` duurt een paar minuten.
+
+## Stap 4 – Je persoonlijke toegangscode maken
+
+```powershell
+python -m aurix.security.auth new-token
+```
+
+Je krijgt twee regels te zien:
+
+```
+Owner token (give to your client; shown once): AbC123...xyz
+Put this in .env:  AURIX_OWNER_TOKEN_SHA256=9f86d0...
+```
+
+- **Owner token** (`AbC123...xyz`): dit is je wachtwoord voor AURIX. Bewaar het in je wachtwoordmanager.
+- **AURIX_OWNER_TOKEN_SHA256=...**: deze hele regel kopieer je in stap 6.
+
+## Stap 5 – Anthropic API-sleutel aanmaken
+
+1. Ga naar https://console.anthropic.com en maak een account aan.
+2. Ga naar **Settings → Billing** en zet tegoed op je account (bijvoorbeeld $20).
+3. Ga naar **Settings → Limits** en stel een maandlimiet in (bijvoorbeeld $70).
+4. Ga naar **API Keys**, klik op **Create Key** en geef hem de naam `aurix`.
+5. Kopieer de sleutel (begint met `sk-ant-`). Je ziet hem maar één keer.
+
+Plak de sleutel **nergens anders** dan in stap 6. Niet in een chat, niet in een e-mail.
+
+## Stap 6 – Het bestand `.env` maken
+
+Je bent nog steeds in de map `aurix\backend`. Typ:
+
+```powershell
+notepad .env
+```
+
+Kladblok vraagt of je een nieuw bestand wilt maken: klik op **Ja**. Plak dit erin:
+
+```env
+AURIX_OWNER_TOKEN_SHA256=PLAK-HIER-DE-HASH-UIT-STAP-4
+ANTHROPIC_API_KEY=PLAK-HIER-JE-SLEUTEL-UIT-STAP-5
+
+AURIX_MONTHLY_BUDGET_EUR=60
+AURIX_TIMEZONE=Europe/Brussels
+AURIX_STATIC_DIR=../frontend/dist
+```
+
+Vervang de twee hoofdletterteksten door je eigen waarden. Achter het `=` komen geen spaties en geen aanhalingstekens. Bijvoorbeeld:
+
+```env
+AURIX_OWNER_TOKEN_SHA256=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+ANTHROPIC_API_KEY=sk-ant-api03-xxxxxxxxxxxxxxxx
+```
+
+Klik op **Bestand → Opslaan** en sluit Kladblok. Controleer de bestandsnaam:
+
+```powershell
+dir .env*
+```
+
+Je moet precies **`.env`** zien. Staat er `.env.txt`, hernoem het bestand dan:
+
+```powershell
+Rename-Item .env.txt .env
+```
+
+## Stap 7 – De console (het scherm) bouwen (eenmalig)
+
+```powershell
+cd ..\frontend
+npm ci
+npm run build
+cd ..\backend
+```
+
+## Stap 8 – AURIX starten
+
+```powershell
+aurix-server
+```
+
+Je ziet `Uvicorn running on http://127.0.0.1:8400`. **Laat dit venster open**: als je het sluit, stopt AURIX.
+
+Open je browser en ga naar **http://127.0.0.1:8400**. Vul je **owner token** uit stap 4 in en klik op **Unlock**.
+
+Test het: typ *"Hoeveel is 18 ritten van 1450 euro inclusief 21% btw?"*.
+
+---
+
+## Elke volgende keer starten
+
+```powershell
+cd $HOME\Documents\Ghotra-\aurix\backend
+.\.venv\Scripts\Activate.ps1
+aurix-server
+```
+
+Open daarna http://127.0.0.1:8400. Stoppen doe je met **Ctrl + C** in het PowerShell-venster.
+
+## Bijwerken naar een nieuwe versie
+
+```powershell
+cd $HOME\Documents\Ghotra-
+git pull
+cd aurix\backend
+.\.venv\Scripts\Activate.ps1
+pip install -e .
+cd ..\frontend
+npm ci
+npm run build
+```
+
+## Problemen
+
+| Melding | Oplossing |
+|---|---|
+| `python` is not recognized | Python opnieuw installeren met "Add python.exe to PATH" aangevinkt, PowerShell herstarten |
+| `running scripts is disabled` | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` opnieuw uitvoeren |
+| `aurix-server` is not recognized | Eerst `.\.venv\Scripts\Activate.ps1` uitvoeren |
+| Console zegt "Owner token not configured" | `.env` staat niet in `aurix\backend` of heet `.env.txt` (zie stap 6) |
+| "That token was not accepted" | Je hebt de hash ingevuld in plaats van het token, of andersom. Bij het inloggen hoort het **token**, in `.env` de **hash** |
+| "No Anthropic credentials are configured" | `ANTHROPIC_API_KEY` ontbreekt of staat verkeerd in `.env`; daarna AURIX herstarten |
+| "The Anthropic API key was rejected" | Sleutel verkeerd gekopieerd, of geen tegoed op je Anthropic-account |
+| Browser toont "Not Found" op 127.0.0.1:8400 | Stap 7 niet gedaan, of `AURIX_STATIC_DIR` ontbreekt in `.env` |
+
+Plak bij een probleem de foutmelding in de chat, **zonder** je sleutel of token.

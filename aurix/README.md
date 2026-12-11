@@ -22,6 +22,8 @@ This directory is self-contained. The rest of the repository (Ghotra Transport T
 
 ## Quick start (development, no Docker)
 
+Windows, stap voor stap in het Nederlands: [docs/INSTALLATIE-WINDOWS.md](docs/INSTALLATIE-WINDOWS.md).
+
 ```bash
 cd aurix/backend
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
