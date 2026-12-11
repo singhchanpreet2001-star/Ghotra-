@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2f5d50">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MailWacht">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-192.png">
+<title>MailWacht</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--mut:#6b6a65;--line:#e4e2dc;--acc:#2f5d50;
+--red:#b42318;--redbg:#fdecea;--ora:#a15c07;--orabg:#fff4e0;--blu:#2f5d8a;--blubg:#eaf1f8;--gry:#8a8984;--grybg:#f0efeb}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
+h1{font-size:20px;margin:0;letter-spacing:-.3px;flex:1}h1 span{color:var(--acc)}
+#st{color:var(--mut);font-size:13px;padding:8px 16px 0;max-width:900px;margin:0 auto}
+button{font:inherit;font-size:15px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:8px 13px;cursor:pointer}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}button:disabled{opacity:.5}
+main{max-width:900px;margin:0 auto;padding:10px 16px 80px}
+.tabs{display:flex;gap:6px;margin:6px 0 12px;overflow-x:auto;padding-bottom:2px}
+.tab{border-radius:20px;padding:6px 14px;white-space:nowrap}.tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+#zoek{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;margin-bottom:12px}
+.dl{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px}
+.dl h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut)}
+.dli{display:flex;gap:10px;padding:7px 0;cursor:pointer;border-top:1px solid var(--line);font-size:15px}.dli:first-of-type{border:0}
+.dld{font-weight:600;min-width:92px}.dld.laat{color:var(--red)}
+.card{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--gry);border-radius:14px;padding:12px 14px;margin-bottom:10px;cursor:pointer}
+.card.dringend{border-left-color:var(--red)}.card.belangrijk{border-left-color:var(--ora)}.card.normaal{border-left-color:var(--blu)}.card.af{opacity:.55}
+.top{display:flex;gap:6px;flex-wrap:wrap}.titel{font-weight:650;font-size:17px;margin-top:4px}
+.meta{color:var(--mut);font-size:13px}.sam{margin-top:4px;font-size:15px}
+.b{font-size:12px;border-radius:6px;padding:1px 7px;font-weight:600}
+.b.dringend{background:var(--redbg);color:var(--red)}.b.belangrijk{background:var(--orabg);color:var(--ora)}
+.b.normaal{background:var(--blubg);color:var(--blu)}.b.laag,.b.x{background:var(--grybg);color:var(--mut)}
+.leeg{color:var(--mut);text-align:center;padding:50px 0}
+#pan{position:fixed;inset:0;background:#fff;z-index:11;overflow:auto;padding:0 18px 80px;display:none}
+@media(min-width:800px){#pan{left:auto;width:720px;box-shadow:-4px 0 20px rgba(0,0,0,.12)}}
+#pan h2{margin:8px 0 2px;font-size:22px;line-height:1.25}#pan h4{margin:22px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut)}
+.uit{white-space:pre-wrap;background:#fbfaf7;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.warn{background:var(--redbg);color:var(--red);border-radius:12px;padding:10px 14px;margin-top:12px;font-weight:600}
+.lo li{color:var(--ora)}ol,ul{padding-left:22px}li{margin:3px 0}
+table{border-collapse:collapse;width:100%}td{border-bottom:1px solid var(--line);padding:7px 4px;vertical-align:top}td:first-child{color:var(--mut);width:40%}
+textarea,input{width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 12px}textarea{min-height:170px}
+.rij{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.rij input{flex:1;min-width:0}
+.qa{border-top:1px solid var(--line);padding:8px 0}.qa b{display:block}
+.orig{white-space:pre-wrap;font-size:13px;color:var(--mut)}
+.terug{position:sticky;top:0;background:#fff;padding:calc(12px + env(safe-area-inset-top)) 0 10px;z-index:2;border-bottom:1px solid var(--line);margin-bottom:8px}
+#login{max-width:360px;margin:15vh auto;padding:0 20px;text-align:center;display:none}
+</style></head><body>
+<div id="login"><h1>Mail<span>Wacht</span></h1><p class="meta">Log in met je MailWacht-wachtwoord</p>
+<input type="password" id="pw" placeholder="Wachtwoord" onkeydown="if(event.key==='Enter')login()"><div class="rij"><button class="pri" style="width:100%" onclick="login()">Inloggen</button></div><p id="lmsg" class="meta"></p></div>
+<div id="app" style="display:none">
+<header><h1>Mail<span>Wacht</span></h1><button id="nuk" onclick="controleer()">↻ Controleren</button><button onclick="info()">⚙</button></header>
+<div id="st"></div>
+<main><div class="tabs" id="tabs"></div><input id="zoek" placeholder="Zoeken…" oninput="ZOEK=this.value;tekenLijst()"><div id="dls"></div><div id="lijst"></div></main>
+</div>
+<div id="pan"></div>
+<script>
+let MAILS=[],TAB='todo',ZOEK='',ACCS=[],INFO={},BEZIG=false;
+const U={dringend:0,belangrijk:1,normaal:2,laag:3};
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+async function api(p,b,m){const r=await fetch(p,b||m?{method:m||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})}:{});
+ let j={};try{j=await r.json()}catch{} if(r.status===401&&p!=='/api/login'){toonLogin();throw new Error('Niet ingelogd')} if(!r.ok)throw new Error(j.fout||('Fout '+r.status));return j}
+const fdat=s=>{if(!s)return'';const d=new Date(s);return d.toLocaleDateString('nl-BE',{day:'numeric',month:'short'})+' '+d.toLocaleTimeString('nl-BE',{hour:'2-digit',minute:'2-digit'})};
+const fdl=s=>new Date(s+'T12:00').toLocaleDateString('nl-BE',{weekday:'short',day:'numeric',month:'short'});
+const dagen=s=>{const n=new Date();n.setHours(12,0,0,0);return Math.round((new Date(s+'T12:00')-n)/864e5)};
+const todo=m=>m.status!=='afgehandeld'&&(m.urgentie==='dringend'||m.urgentie==='belangrijk'||m.actie_nodig||m.antwoord_nodig||m.fout);
+const kort=a=>ACCS.length>1?`<span class="b x">${e(a.split('@')[0])}</span>`:'';
+function toonLogin(){$('app').style.display='none';$('pan').style.display='none';$('login').style.display='block'}
+async function login(){$('lmsg').textContent='…';try{await api('/api/login',{wachtwoord:$('pw').value});$('pw').value='';start()}catch(x){$('lmsg').textContent=x.message}}
+async function start(){
+ INFO=await api('/api/login');
+ if(!INFO.ingesteld){toonLogin();$('lmsg').textContent='Stel eerst APP_WACHTWOORD in bij Vercel (zie handleiding).';return}
+ if(!INFO.ingelogd)return toonLogin();
+ ACCS=INFO.accounts;$('login').style.display='none';$('app').style.display='block';
+ await laad();controleer();
+}
+async function laad(){const d=await api('/api/mails');MAILS=d.mails;
+ if(!BEZIG)$('st').textContent=d.fout?'⚠ '+d.fout:d.laatste_controle?'Laatst gecontroleerd: '+fdat(d.laatste_controle):'';teken()}
+async function controleer(){if(BEZIG)return;BEZIG=true;$('nuk').disabled=true;let totaal=0;
+ try{for(let i=0;i<30;i++){$('st').textContent='⏳ Nieuwe mails lezen en uitleggen…'+(totaal?` (${totaal} klaar)`:'');
+  const r=await api('/api/check',{});totaal+=r.verwerkt;if(r.verwerkt)await laad();
+  if(r.bezig){$('st').textContent='⏳ Er loopt al een controle…';await new Promise(s=>setTimeout(s,8000));continue}
+  if(!r.resterend||!r.verwerkt)break}
+  BEZIG=false;await laad();if(totaal)$('st').textContent=`✓ ${totaal} nieuwe mail(s) uitgelegd`;
+ }catch(x){$('st').textContent='⚠ '+x.message}finally{BEZIG=false;$('nuk').disabled=false}}
+function teken(){
+ const tabs=[['todo','Te doen',MAILS.filter(todo).length],['alles','Alles',MAILS.length],['af','Afgehandeld',MAILS.filter(m=>m.status==='afgehandeld').length]];
+ $('tabs').innerHTML=tabs.map(t=>`<button class="tab ${TAB==t[0]?'on':''}" onclick="TAB='${t[0]}';teken()">${t[1]} (${t[2]})</button>`).join('');
+ const dl=MAILS.filter(m=>m.deadline&&m.status!=='afgehandeld').sort((a,b)=>a.deadline.localeCompare(b.deadline));
+ $('dls').innerHTML=dl.length&&TAB!=='af'?`<div class="dl"><h3>Deadlines</h3>${dl.map(m=>{const n=dagen(m.deadline);return`<div class="dli" onclick="open_('${m.id}')"><span class="dld ${n<=3?'laat':''}">${fdl(m.deadline)}</span><span>${e(m.titel||m.onderwerp)} <span class="meta">· ${n<0?'verlopen':n==0?'vandaag':n==1?'morgen':'nog '+n+' d'}</span></span></div>`}).join('')}</div>`:'';
+ tekenLijst();const nd=MAILS.filter(m=>m.urgentie==='dringend'&&m.status!=='afgehandeld').length;document.title=(nd?`(${nd}) `:'')+'MailWacht';
+}
+function tekenLijst(){
+ let l=MAILS.filter(m=>TAB=='alles'?true:TAB=='af'?m.status==='afgehandeld':todo(m));
+ if(ZOEK){const z=ZOEK.toLowerCase();l=l.filter(m=>[m.titel,m.onderwerp,m.afzender,m.samenvatting,m.categorie,m.account].join(' ').toLowerCase().includes(z))}
+ if(TAB=='todo')l.sort((a,b)=>(U[a.urgentie]-U[b.urgentie])||(b.datum||'').localeCompare(a.datum||''));
+ $('lijst').innerHTML=l.length?l.map(m=>`<div class="card ${m.urgentie} ${m.status==='afgehandeld'?'af':''}" onclick="open_('${m.id}')">
+ <div class="top"><span class="b ${m.urgentie}">${m.urgentie}</span>${kort(m.account)}${m.categorie?`<span class="b x">${e(m.categorie)}</span>`:''}${m.antwoord_nodig?'<span class="b belangrijk">antwoord nodig</span>':''}${m.verdacht?'<span class="b dringend">⚠ verdacht</span>':''}${m.deadline?`<span class="b x">⏰ ${fdl(m.deadline)}</span>`:''}${m.bijlagen?`<span class="b x">📎 ${m.bijlagen}</span>`:''}</div>
+ <div class="titel">${e(m.titel||m.onderwerp)}</div><div class="meta">${e(m.afzender)} · ${fdat(m.datum)}</div>
+ <div class="sam">${m.fout?'<span style="color:var(--red)">Niet gelukt: '+e(m.fout)+'</span>':e(m.samenvatting)}</div></div>`).join(''):`<div class="leeg">${TAB=='todo'?'Niets dringends. Alles onder controle ✓':'Geen mails.'}</div>`;
+}
+function toon(h){$('pan').innerHTML='<div class="terug"><button onclick="sluit()">← Terug</button></div>'+h;$('pan').style.display='block';$('pan').scrollTop=0;document.body.style.overflow='hidden'}
+function sluit(){$('pan').style.display='none';document.body.style.overflow=''}
+async function open_(id){
+ toon('<p class="meta">Laden…</p>');
+ const m=await api('/api/mails?id='+encodeURIComponent(id)),a=m.analyse||{};
+ const link='https://mail.google.com/mail/u/?authuser='+encodeURIComponent(m.account)+'#all/'+BigInt(m.id).toString(16);
+ toon(`<span class="b ${a.urgentie||'normaal'}">${a.urgentie||'normaal'}</span> ${ACCS.length>1?`<span class="b x">${e(m.account)}</span>`:''}
+ <h2>${e(a.titel||m.onderwerp)}</h2><div class="meta">${e(m.afzender)} · ${fdat(m.datum)}<br>Onderwerp: ${e(m.onderwerp)}</div>
+ ${a.verdacht?`<div class="warn">⚠ Mogelijk verdachte mail (phishing). ${e(a.verdacht_reden)}<br>Klik niet op links en geef geen gegevens door.</div>`:''}
+ ${m.fout?`<div class="warn">Analyse mislukt: ${e(m.fout)}</div>`:''}
+ ${a.deadline?`<h4>Deadline</h4><b>${fdl(a.deadline)}</b> ${e(a.deadline_uitleg)}`:''}
+ ${a.uitleg?`<h4>Wat betekent dit?</h4><div class="uit">${e(a.uitleg)}</div>`:''}
+ ${a.acties?.length?`<h4>Wat moet je doen?</h4><ol>${a.acties.map(x=>`<li>${e(x)}</li>`).join('')}</ol>`:''}
+ ${a.let_op?.length?`<h4>Let op</h4><ul class="lo">${a.let_op.map(x=>`<li>${e(x)}</li>`).join('')}</ul>`:''}
+ ${a.belangrijke_gegevens?.length?`<h4>Belangrijke gegevens</h4><table>${a.belangrijke_gegevens.map(g=>`<tr><td>${e(g.label)}</td><td>${e(g.waarde)}</td></tr>`).join('')}</table>`:''}
+ ${a.bijlagen?.length?`<h4>Bijlagen uitgelegd</h4>${a.bijlagen.map(b=>`<p><b>📎 ${e(b.naam)}</b><br>${e(b.uitleg)}</p>`).join('')}`:''}
+ ${a.antwoord_nodig||a.voorstel_antwoord?`<h4>Voorstel van antwoord</h4><textarea id="antw">${e(a.voorstel_antwoord)}</textarea>
+ <div class="rij"><button onclick="kopieer()">Kopiëren</button><button class="pri" onclick="concept('${m.id}')">Als concept in Gmail</button></div><div id="cmsg" class="meta"></div>`:''}
+ <h4>Vraag iets over deze mail</h4><div id="qas">${(m.vragen||[]).map(v=>`<div class="qa"><b>${e(v.vraag)}</b>${e(v.antwoord)}</div>`).join('')}</div>
+ <div class="rij"><input id="vr" placeholder="bv. Ben ik gedekt bij waterschade?" onkeydown="if(event.key==='Enter')vraag('${m.id}')"><button class="pri" onclick="vraag('${m.id}')">Vraag</button></div>
+ <h4>Acties</h4><div class="rij">
+ ${m.status==='afgehandeld'?`<button onclick="mark('${m.id}','open')">Terug naar 'te doen'</button>`:`<button class="pri" onclick="mark('${m.id}','afgehandeld')">✓ Afgehandeld</button>`}
+ <a href="${link}" target="_blank" rel="noopener"><button>Open in Gmail</button></a><button onclick="her('${m.id}')">Opnieuw analyseren</button></div>
+ <h4>Originele tekst</h4><details><summary>Toon</summary><div class="orig">${e(m.tekst)}</div></details>`);
+}
+function kopieer(){navigator.clipboard.writeText($('antw').value);$('cmsg').textContent='Gekopieerd.'}
+async function concept(id){$('cmsg').textContent='Bezig…';try{await api('/api/actie',{type:'concept',id,tekst:$('antw').value});$('cmsg').textContent='✓ Staat bij Concepten in Gmail. Nalezen en zelf verzenden.'}catch(x){$('cmsg').textContent='Fout: '+x.message}}
+async function vraag(id){const v=$('vr').value.trim();if(!v)return;$('vr').value='';const d=document.createElement('div');d.className='qa';d.innerHTML=`<b>${e(v)}</b><i class="meta">Even denken…</i>`;$('qas').appendChild(d);
+ try{const r=await api('/api/actie',{type:'vraag',id,vraag:v});d.innerHTML=`<b>${e(v)}</b>${e(r.antwoord)}`}catch(x){d.innerHTML=`<b>${e(v)}</b><span style="color:var(--red)">${e(x.message)}</span>`}}
+async function mark(id,status){await api('/api/actie',{type:'markeer',id,status});sluit();laad()}
+async function her(id){toon('<p class="meta">Opnieuw analyseren… (kan even duren)</p>');try{await api('/api/actie',{type:'heranalyse',id});await laad();open_(id)}catch(x){toon('<p>Fout: '+e(x.message)+'</p>')}}
+function info(){toon(`<h2>Instellingen</h2>
+ <h4>Gekoppelde Gmail-adressen</h4>${ACCS.length?ACCS.map(a=>`<p>✓ ${e(a)}</p>`).join(''):'<p class="warn">Nog geen Gmail ingesteld.</p>'}
+ <h4>Model</h4><p>${e(INFO.model)}</p>
+ <p class="meta">Adressen, wachtwoorden en model wijzig je in Vercel bij Settings → Environment Variables (zie handleiding). Daarna opnieuw deployen.</p>
+ <h4>Op je beginscherm zetten</h4><p class="meta">iPhone: Safari → Deel-knop → "Zet op beginscherm".<br>Android: Chrome → ⋮ → "Toevoegen aan startscherm".</p>
+ <div class="rij"><button onclick="uitloggen()">Uitloggen</button></div>`)}
+async function uitloggen(){await api('/api/login',null,'DELETE');toonLogin()}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('app').style.display==='block')controleer()});
+start().catch(x=>{toonLogin();$('lmsg').textContent=x.message});
+</script></body></html>

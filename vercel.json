@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "outputDirectory": "public",
+  "functions": { "api/*.js": { "maxDuration": 300 } },
+  "crons": [{ "path": "/api/check", "schedule": "0 6 * * *" }]
+}
