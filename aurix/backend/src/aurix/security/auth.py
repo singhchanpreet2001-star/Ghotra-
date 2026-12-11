@@ -4,14 +4,18 @@ Only the SHA-256 digest of the token is configured on the server. Multi-device s
 WebAuthn/passkeys are planned for M5 (see ROADMAP.md).
 
 Generate a token:  python -m aurix.security.auth new-token
+Check the setup:   python -m aurix.security.auth check   (run in the folder that holds .env)
 """
 
 from __future__ import annotations
 
+import getpass
 import hashlib
 import hmac
+import re
 import secrets
 import sys
+from pathlib import Path
 
 from fastapi import Depends, HTTPException, Request, status
 
@@ -22,10 +26,17 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def normalize_digest(value: str) -> str:
+    """Tolerate copy-paste noise around the configured digest: spaces, quotes, line breaks."""
+    return re.sub(r"[\s\"']", "", value or "").lower()
+
+
 def verify_token(token: str, expected_sha256: str) -> bool:
-    if not expected_sha256 or not token:
+    expected = normalize_digest(expected_sha256)
+    token = (token or "").strip()
+    if not expected or not token:
         return False
-    return hmac.compare_digest(hash_token(token), expected_sha256.lower())
+    return hmac.compare_digest(hash_token(token), expected)
 
 
 async def require_owner(request: Request, settings: Settings = Depends(get_settings)) -> str:
@@ -43,13 +54,53 @@ async def require_owner(request: Request, settings: Settings = Depends(get_setti
     return "owner"
 
 
+def check_setup() -> int:
+    """Explain, without printing any secret, whether .env and the owner token line up."""
+    env = Path(".env")
+    print(f"Map: {Path.cwd()}")
+    if not env.is_file():
+        others = [p.name for p in Path.cwd().glob(".env*")]
+        print("FOUT: geen bestand '.env' in deze map." + (f" Wel gevonden: {others}" if others else ""))
+        print("      Ga naar de map aurix\\backend en maak .env daar aan (of hernoem .env.txt naar .env).")
+        return 1
+    settings = Settings()
+    digest = normalize_digest(settings.owner_token_sha256)
+    if not digest:
+        print("FOUT: .env bevat geen regel AURIX_OWNER_TOKEN_SHA256=... (controleer de spelling).")
+        return 1
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        print(f"FOUT: de hash in .env is {len(digest)} tekens; hij moet 64 tekens zijn (0-9 en a-f).")
+        print("      Waarschijnlijk is hij niet volledig gekopieerd. Maak een nieuw token met 'new-token'.")
+        return 1
+    print("OK:   .env gevonden en de hash heeft het juiste formaat.")
+    key = settings.anthropic_api_key.get_secret_value().strip() if settings.anthropic_api_key else ""
+    if not key:
+        print("LET OP: ANTHROPIC_API_KEY ontbreekt in .env (inloggen werkt wel, praten met AURIX nog niet).")
+    elif not key.startswith("sk-ant-"):
+        print("LET OP: ANTHROPIC_API_KEY begint niet met 'sk-ant-'; controleer de sleutel.")
+    else:
+        print("OK:   ANTHROPIC_API_KEY is ingevuld.")
+    token = getpass.getpass("Plak je owner token en druk op Enter (je ziet niets verschijnen): ")
+    if verify_token(token, digest):
+        print("OK:   dit token past bij de hash in .env. Hiermee kun je inloggen.")
+        return 0
+    if normalize_digest(token) == digest:
+        print("FOUT: je plakte de hash. Bij het inloggen hoort het token (de kortere code).")
+    else:
+        print("FOUT: dit token past niet bij de hash in .env. Maak een nieuw token met 'new-token'")
+        print("      en zet de nieuwe hash in .env.")
+    return 1
+
+
 def _cli() -> None:
+    if len(sys.argv) >= 2 and sys.argv[1] == "check":
+        sys.exit(check_setup())
     if len(sys.argv) >= 2 and sys.argv[1] == "new-token":
         token = secrets.token_urlsafe(32)
         print("Owner token (give to your client; shown once):", token)
         print("Put this in .env:  AURIX_OWNER_TOKEN_SHA256=" + hash_token(token))
     else:
-        print("usage: python -m aurix.security.auth new-token")
+        print("usage: python -m aurix.security.auth new-token | check")
 
 
 if __name__ == "__main__":

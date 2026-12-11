@@ -49,3 +49,18 @@ def test_untrusted_wrapper_cannot_be_closed_by_content() -> None:
     tag = wrapped.split(" ", 1)[0][1:]
     assert tag.startswith("untrusted-") and len(tag) > len("untrusted-")
     assert wrapped.count(f"</{tag}>") == 1
+
+
+def test_digest_tolerates_copy_paste_noise() -> None:
+    digest = hash_token("abc")
+    noisy = f'  "{digest[:30]}\n{digest[30:].upper()} " '
+    assert verify_token(" abc ", noisy)
+
+
+def test_settings_read_env_with_bom(tmp_path, monkeypatch) -> None:
+    from aurix.config import Settings
+
+    (tmp_path / ".env").write_bytes("﻿AURIX_OWNER_TOKEN_SHA256=abc\n".encode())
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("AURIX_OWNER_TOKEN_SHA256", raising=False)
+    assert Settings().owner_token_sha256 == "abc"

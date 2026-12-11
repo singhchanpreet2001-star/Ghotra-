@@ -13,7 +13,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="AURIX_", env_file=".env", extra="ignore")
+    # utf-8-sig: Windows Notepad may save .env with a byte-order mark, which would hide the first setting.
+    model_config = SettingsConfigDict(
+        env_prefix="AURIX_", env_file=".env", env_file_encoding="utf-8-sig", extra="ignore"
+    )
 
     env: str = "development"
     host: str = "127.0.0.1"
