@@ -1,7 +1,7 @@
 """Database models and session management (SQLAlchemy 2, async).
 
 PostgreSQL is the production target; SQLite is supported for development and the test suite.
-Only portable column types are used so both work. pgvector columns arrive with milestone M2.
+Only portable column types are used so both work. pgvector columns arrive with milestone M2 part 2.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Connection, DateTime, Float, ForeignKey, Integer, String, Text, inspect
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -122,6 +122,34 @@ class UsageRecord(Base):
     cache_write_tokens: Mapped[int] = mapped_column(Integer, default=0)
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
     conversation_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    web_search_requests: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # added in 0.2.0
+
+
+def add_missing_columns(conn: Connection) -> list[str]:
+    """Additive schema upgrade: ALTER TABLE ... ADD COLUMN for model columns an older database lacks.
+
+    Only columns with a server default (or nullable ones) are added, so existing rows stay valid. Renames, type
+    changes and drops are never done here; those will need real migrations.
+    """
+    insp = inspect(conn)
+    added: list[str] = []
+    for table in Base.metadata.sorted_tables:
+        if not insp.has_table(table.name):
+            continue
+        existing = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name in existing:
+                continue
+            if not col.nullable and col.server_default is None:
+                raise RuntimeError(f"cannot add required column {table.name}.{col.name} without a default")
+            ddl = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(dialect=conn.dialect)}"
+            if col.server_default is not None:
+                ddl += f" DEFAULT {col.server_default.arg}"
+            if not col.nullable:
+                ddl += " NOT NULL"
+            conn.exec_driver_sql(ddl)
+            added.append(f"{table.name}.{col.name}")
+    return added
 
 
 class Database:
@@ -131,9 +159,11 @@ class Database:
         self.engine: AsyncEngine = create_async_engine(url, future=True)
         self.sessionmaker = async_sessionmaker(self.engine, expire_on_commit=False)
 
-    async def create_all(self) -> None:
+    async def create_all(self) -> list[str]:
+        """Create missing tables, then add missing columns (additive upgrades only). Returns the columns added."""
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            return await conn.run_sync(add_missing_columns)
 
     async def session(self) -> AsyncIterator[AsyncSession]:
         async with self.sessionmaker() as s:

@@ -1,8 +1,73 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type ConversationDetail, type ConversationSummary, type Tier, type TurnResult } from "../api";
+import {
+  api,
+  type ChatMessage,
+  type ConversationDetail,
+  type ConversationSummary,
+  type Source,
+  type StreamEvent,
+  type Tier,
+  type TurnResult,
+} from "../api";
 import { ApprovalCard } from "./ApprovalCard";
 
 const LANG: Record<string, string> = { nl: "Nederlands", en: "English", pa: "ਪੰਜਾਬੀ" };
+
+/** What the console shows while a turn is running. */
+interface Live {
+  text: string;
+  activity: string[];
+}
+
+function describe(e: StreamEvent): string | null {
+  if (e.type === "server_tool") {
+    if (e.name === "web_search") return `Searching the web: ${String(e.input.query ?? "")}`;
+    if (e.name === "web_fetch") return `Reading ${String(e.input.url ?? "a page")}`;
+    return `Using ${e.name}`;
+  }
+  if (e.type === "server_tool_result") {
+    return e.error ? `${e.name} failed (${e.error})` : e.name === "web_search" ? `${e.count} results` : null;
+  }
+  if (e.type === "tool" && e.status === "running") return `Running ${e.name}`;
+  if (e.type === "tool" && e.status === "error") return `${e.name} failed`;
+  if (e.type === "paused") return "Continuing a long search…";
+  return null;
+}
+
+function host(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+function Sources({ sources }: { sources: Source[] }) {
+  const safe = sources.filter((s) => /^https?:\/\//i.test(s.url));
+  if (safe.length === 0) return null;
+  const shown = safe.slice(0, 10);
+  return (
+    <details className="sources" open={safe.some((s) => s.cited)}>
+      <summary>
+        Sources ({safe.filter((s) => s.cited).length} cited, {safe.length} consulted)
+      </summary>
+      <ol>
+        {shown.map((s) => (
+          <li key={s.url} className={s.cited ? "cited" : ""}>
+            <a href={s.url} target="_blank" rel="noopener noreferrer">
+              {s.title || s.url}
+            </a>{" "}
+            <span className="muted">{host(s.url)}</span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function pendingUser(text: string): ChatMessage {
+  return { id: "pending", role: "user", text, tools: [], model: null, created_at: "" };
+}
 
 export function Conversation({ onChange }: { onChange: () => void }) {
   const [list, setList] = useState<ConversationSummary[]>([]);
@@ -10,9 +75,13 @@ export function Conversation({ onChange }: { onChange: () => void }) {
   const [input, setInput] = useState("");
   const [tier, setTier] = useState<Tier | "auto">("auto");
   const [busy, setBusy] = useState(false);
+  const [live, setLive] = useState<Live | null>(null);
   const [last, setLast] = useState<TurnResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const refreshList = useCallback(() => api.conversations().then(setList).catch(() => {}), []);
   const open = useCallback(async (id: string) => {
@@ -25,12 +94,26 @@ export function Conversation({ onChange }: { onChange: () => void }) {
   }, [refreshList]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [current, busy]);
+  }, [current, busy, live]);
+
+  const onEvent = useCallback((e: StreamEvent) => {
+    setLive((l) => {
+      const cur = l ?? { text: "", activity: [] };
+      if (e.type === "text") return { ...cur, text: cur.text + e.text };
+      const line = describe(e);
+      if (!line) return cur;
+      // Keep text written before a tool call; start what follows on a new paragraph.
+      const text = cur.text && !cur.text.endsWith("\n\n") ? cur.text + "\n\n" : cur.text;
+      return { text, activity: [...cur.activity, line] };
+    });
+  }, []);
 
   async function afterTurn(r: TurnResult) {
     setLast(r);
     await open(r.conversation_id);
     setLast(r);
+    setLive(null);
+    setBusy(false);
     refreshList();
     onChange();
   }
@@ -40,27 +123,53 @@ export function Conversation({ onChange }: { onChange: () => void }) {
     if (!text || busy) return;
     setBusy(true);
     setError(null);
+    setInfo(null);
     setInput("");
+    setLive({ text: "", activity: [] });
     setCurrent((c) =>
       c
-        ? { ...c, messages: [...c.messages, { id: "pending", role: "user", text, tools: [], model: null, created_at: "" }] }
+        ? { ...c, messages: [...c.messages, pendingUser(text)] }
         : { id: "", title: text, state: "running", language: null, updated_at: "", approvals: [],
-            messages: [{ id: "pending", role: "user", text, tools: [], model: null, created_at: "" }] },
+            messages: [pendingUser(text)] },
     );
     try {
-      await afterTurn(await api.chat(text, current?.id || undefined, tier === "auto" ? undefined : tier));
+      await afterTurn(
+        await api.chatStream(text, onEvent, current?.id || undefined, tier === "auto" ? undefined : tier),
+      );
     } catch (e) {
       setError((e as Error).message);
       setInput(text);
-      if (current?.id) open(current.id);
-    } finally {
+      setLive(null);
       setBusy(false);
+      if (current?.id) open(current.id);
     }
   }
 
   async function cancel() {
     if (!current) return;
     await afterTurn(await api.cancel(current.id));
+  }
+
+  async function upload(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setUploading(true);
+    setError(null);
+    const done: string[] = [];
+    try {
+      for (const f of Array.from(files)) {
+        const d = await api.uploadDocument(f);
+        done.push(d.path);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+    if (done.length) {
+      setInfo(`Uploaded: ${done.join(", ")}`);
+      setInput((t) => (t ? t + "\n" : "") + `Read ${done.join(" and ")} and `);
+    }
   }
 
   return (
@@ -97,7 +206,10 @@ export function Conversation({ onChange }: { onChange: () => void }) {
                 <div className="traces">
                   {m.tools.map((t, i) =>
                     t.kind === "call" ? (
-                      <span key={i} className="trace call" title={JSON.stringify(t.input)}>⚙ {t.name}</span>
+                      <span key={i} className={`trace call ${t.server ? "web" : ""}`} title={JSON.stringify(t.input)}>
+                        {t.server ? "🌐" : "⚙"} {t.name}
+                        {t.server && t.input?.query ? `: ${String(t.input.query).slice(0, 50)}` : ""}
+                      </span>
                     ) : (
                       <span key={i} className={`trace result ${t.error ? "err" : ""}`} title={t.output}>
                         {t.error ? "✕" : "✓"} {(t.output ?? "").slice(0, 60)}
@@ -107,17 +219,42 @@ export function Conversation({ onChange }: { onChange: () => void }) {
                 </div>
               )}
               {m.text && <div className="bubble">{m.text}</div>}
+              {m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
               {m.role === "assistant" && m.model && <div className="msg-meta">{m.model}</div>}
             </div>
           ))}
-          {busy && <div className="msg assistant"><div className="bubble thinking"><span /><span /><span /></div></div>}
-          {current?.approvals.map((a) => (
-            <ApprovalCard key={a.id} a={a} onDone={afterTurn} />
-          ))}
-          {current?.state === "awaiting_approval" && (
+          {busy && (
+            <div className="msg assistant">
+              {live && live.activity.length > 0 && (
+                <div className="traces">
+                  {live.activity.map((a, i) => (
+                    <span key={i} className="trace call live">{a}</span>
+                  ))}
+                </div>
+              )}
+              {live?.text.trim() ? (
+                <div className="bubble streaming">{live.text}</div>
+              ) : (
+                <div className="bubble thinking"><span /><span /><span /></div>
+              )}
+            </div>
+          )}
+          {!busy &&
+            current?.approvals.map((a) => (
+              <ApprovalCard
+                key={a.id}
+                a={a}
+                onDone={afterTurn}
+                onEvent={onEvent}
+                onStart={() => { setBusy(true); setLive({ text: "", activity: [] }); }}
+                onFail={() => { setBusy(false); setLive(null); }}
+              />
+            ))}
+          {!busy && current?.state === "awaiting_approval" && (
             <button className="ghost small" onClick={cancel}>Cancel this task</button>
           )}
           {last?.notice && <p className="notice">{last.notice}</p>}
+          {info && <p className="notice">{info}</p>}
           {error && <p className="error">{error}</p>}
           <div ref={endRef} />
         </div>
@@ -130,6 +267,22 @@ export function Conversation({ onChange }: { onChange: () => void }) {
             </div>
           )}
           <div className="composer-row">
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              hidden
+              accept=".pdf,.docx,.xlsx,.txt,.md,.csv,.json,.tsv,.xml,.html,.htm,.yaml,.yml,.log"
+              onChange={(e) => upload(e.target.files)}
+            />
+            <button
+              className="ghost attach"
+              title="Upload a document (PDF, Word, Excel, text)"
+              disabled={uploading || busy}
+              onClick={() => fileRef.current?.click()}
+            >
+              {uploading ? "…" : "📎"}
+            </button>
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}

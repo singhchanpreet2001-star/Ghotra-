@@ -10,11 +10,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from aurix.documents.extract import DOC_SUFFIXES, ExtractionError, extract_text
 from aurix.security.permissions import PermissionLevel
+from aurix.security.untrusted import wrap_untrusted
 from aurix.tools.base import Tool, ToolContext, ToolError
 
 MAX_READ_BYTES = 200_000
 MAX_WRITE_BYTES = 1_000_000
+# Files in these folders come from outside (uploads); their text is wrapped as untrusted data.
+EXTERNAL_DIRS = ("documents",)
 
 
 def resolve_inside(root: Path, rel: str) -> Path:
@@ -47,9 +51,20 @@ def make_workspace_tools(root: Path) -> list[Tool]:
         p = resolve_inside(root, args["path"])
         if not p.is_file():
             raise ToolError("file not found")
-        data = p.read_bytes()[:MAX_READ_BYTES]
-        text = data.decode("utf-8", errors="replace")
-        return text + ("\n[truncated]" if p.stat().st_size > MAX_READ_BYTES else "")
+        rel = p.relative_to(root.resolve())
+        external = rel.parts[0] in EXTERNAL_DIRS if rel.parts else False
+        if p.suffix.lower() in DOC_SUFFIXES:
+            try:
+                text = extract_text(p, MAX_READ_BYTES)
+            except ExtractionError as e:
+                raise ToolError(str(e)) from e
+        else:
+            data = p.read_bytes()[:MAX_READ_BYTES]
+            text = data.decode("utf-8", errors="replace")
+            text += "\n[truncated]" if p.stat().st_size > MAX_READ_BYTES else ""
+        if external or p.suffix.lower() in DOC_SUFFIXES:
+            return wrap_untrusted(text, f"document '{rel.as_posix()}'")
+        return text
 
     async def write_file(args: dict[str, Any], _ctx: ToolContext) -> str:
         p = resolve_inside(root, args["path"])
@@ -72,7 +87,10 @@ def make_workspace_tools(root: Path) -> list[Tool]:
         ),
         Tool(
             "workspace_read",
-            "Read a UTF-8 text file from the AURIX workspace folder.",
+            (
+                "Read a file from the AURIX workspace folder: text files, and the text of PDF, Word (.docx) and "
+                "Excel (.xlsx) documents. Uploaded documents are in the 'documents' folder."
+            ),
             {
                 "type": "object",
                 "properties": {"path": path_schema},

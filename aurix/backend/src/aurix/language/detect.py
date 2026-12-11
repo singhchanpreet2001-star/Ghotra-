@@ -29,7 +29,9 @@ _MARKERS: dict[str, dict[str, float]] = {
             "kun wil graag bedankt dank alsjeblieft alstublieft goedemorgen goedemiddag goedenavond hallo "
             "mijn jouw onze ook nog al wel geen deze die dit naar bij uit over moet moeten heb hebben "
             "kunnen zou zal welke wie er hier daar vandaag morgen gisteren factuur btw belasting rekening "
-            "zoek maak maken bereken stuur toon geef helpen help me mij"
+            "zoek maak maken bereken stuur toon geef helpen help me mij hoeveel twee drie vier vijf zes zeven "
+            "acht negen tien dan als om te nu omdat welk wordt worden heeft hebt ben bent mag gaat gaan doen "
+            "onderzoek artikel bronnen samenvatting"
         ).split()
     },
     "en": {
@@ -38,7 +40,8 @@ _MARKERS: dict[str, dict[str, float]] = {
             "the and you your what how why when where which who this that these those with for from "
             "please thanks thank hello hi good morning evening can could would should will my our "
             "it's i'm don't isn't are was were have has had do does did not of to into about "
-            "find make calculate send show give research write build tell me today tomorrow yesterday"
+            "find make calculate send show give research write build tell me today tomorrow yesterday "
+            "many much two three four five six seven eight nine ten than then because sources summary"
         ).split()
     },
     "pa": {

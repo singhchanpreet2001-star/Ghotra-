@@ -2,6 +2,23 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.2.0] – 2026-12-11 — Milestone M2, part 1: world intelligence
+
+### Added
+- Live answers: `POST /api/chat/stream` and `POST /api/approvals/{id}/decision/stream` (server-sent events: text, web activity, tool steps, final result). The console shows text as it is written and what AURIX is doing.
+- Web search and web fetch through Anthropic's server tools (`web_search_20260318`, `web_fetch_20260318`, dynamic filtering), localised to Belgium. Long searches that pause are resumed automatically in the same container. Each answer lists its sources (cited first, then pages consulted); links are http/https only.
+- Web search cost accounting (USD 0.01 per search) in the monthly budget; `web.used` audit events.
+- `science_search` (L1): OpenAlex and arXiv, with authors, year, venue, citation count and abstract; preprints labelled as not peer reviewed.
+- `report_save` (L1): Markdown reports with a sources section in `workspace/reports`; never overwrites.
+- Document upload (`POST /api/documents`, 📎 in the console): PDF, Word, Excel and text files into `workspace/documents`; `workspace_read` extracts their text and marks it as untrusted.
+- Research guidance in the system prompt (search for current facts, weigh sources, cite).
+- Settings: `AURIX_WEB_TOOLS_ENABLED`, `AURIX_WEB_MAX_SEARCHES_PER_CALL`, `AURIX_WEB_MAX_FETCHES_PER_CALL`, `AURIX_WEB_FETCH_MAX_TOKENS`, `AURIX_WEB_SEARCH_COUNTRY`, `AURIX_SCIENCE_SEARCH_ENABLED`, `AURIX_OPENALEX_MAILTO`, `AURIX_MAX_UPLOAD_MB`.
+- Additive database upgrade at startup: missing columns are added (`usage_records.web_search_requests`); existing data is kept.
+
+### Changed
+- Language detection knows more common Dutch and English words (e.g. "Hoeveel is twee plus twee?" is now Dutch).
+- New dependencies: httpx, python-multipart, pypdf, python-docx, openpyxl.
+
 ## [0.1.1] – 2026-12-11
 
 ### Fixed

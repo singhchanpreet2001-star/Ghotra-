@@ -22,6 +22,8 @@ from aurix.tools.calculator import calculator_tool
 from aurix.tools.clock import make_clock_tool
 from aurix.tools.memory_tools import memory_tools
 from aurix.tools.workspace import make_workspace_tools
+from aurix.world.reports import make_report_tool
+from aurix.world.science import make_science_tool
 
 
 def build_registry(settings: Settings) -> ToolRegistry:
@@ -31,8 +33,11 @@ def build_registry(settings: Settings) -> ToolRegistry:
         make_clock_tool(settings.timezone),
         *memory_tools,
         *make_workspace_tools(settings.workspace_dir),
+        make_report_tool(settings.workspace_dir),
     ]:
         reg.register(tool)
+    if settings.science_search_enabled:
+        reg.register(make_science_tool(settings.openalex_mailto))
     return reg
 
 
@@ -45,7 +50,9 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         db = Database(settings.database_url)
-        await db.create_all()
+        added = await db.create_all()
+        if added:
+            logging.getLogger("aurix").info("database upgraded: added columns %s", ", ".join(added))
         key = settings.anthropic_api_key.get_secret_value() if settings.anthropic_api_key else None
         prov = provider or AnthropicProvider(key, refusal_fallbacks=settings.refusal_fallbacks)
         app.state.settings = settings

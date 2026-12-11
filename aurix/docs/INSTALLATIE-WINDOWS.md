@@ -158,6 +158,8 @@ npm ci
 npm run build
 ```
 
+Start daarna AURIX opnieuw (`cd ..\backend` en `aurix-server`). Je gesprekken en geheugen blijven bewaard: bij het starten voegt AURIX zelf nieuwe kolommen toe aan de database als een nieuwe versie die nodig heeft.
+
 ## Problemen
 
 | Melding | Oplossing |

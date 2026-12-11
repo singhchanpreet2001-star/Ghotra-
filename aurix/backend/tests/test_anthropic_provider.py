@@ -77,3 +77,115 @@ async def test_missing_credentials_is_a_clear_error(monkeypatch: pytest.MonkeyPa
     with pytest.raises(LLMError) as e:
         await p.complete(LLMRequest("claude-sonnet-5-5", "s", [{"role": "user", "content": "hi"}]))
     assert e.value.code == "not_configured"
+
+
+def test_web_search_is_costed_per_search() -> None:
+    assert cost_usd("claude-sonnet-5-5", Usage(web_search_requests=3)) == pytest.approx(0.03)
+
+
+def _sse(events: list[dict[str, Any]]) -> bytes:
+    import json
+
+    return "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events).encode()
+
+
+async def test_streaming_with_server_tools_through_the_real_sdk() -> None:
+    """Feed a recorded-shape SSE stream through the SDK and check AURIX's events, usage and container."""
+    search_input = {"query": "Belgische btw tarief 2026"}
+    events = [
+        {
+            "type": "message_start",
+            "message": {
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-5-5",
+                "content": [],
+                "stop_reason": None,
+                "stop_sequence": None,
+                "usage": {"input_tokens": 50, "output_tokens": 1},
+                "container": {"id": "cntr_1", "expires_at": "2026-12-11T12:00:00Z"},
+            },
+        },
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {}},
+        },
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "input_json_delta", "partial_json": '{"query": "Belgische btw tarief 2026"}'},
+        },
+        {"type": "content_block_stop", "index": 0},
+        {
+            "type": "content_block_start",
+            "index": 1,
+            "content_block": {
+                "type": "web_search_tool_result",
+                "tool_use_id": "srvtoolu_1",
+                "content": [
+                    {
+                        "type": "web_search_result",
+                        "url": "https://finance.belgium.be/btw",
+                        "title": "Btw-tarieven",
+                        "encrypted_content": "abc",
+                        "page_age": None,
+                    }
+                ],
+            },
+        },
+        {"type": "content_block_stop", "index": 1},
+        {"type": "content_block_start", "index": 2, "content_block": {"type": "text", "text": ""}},
+        {"type": "content_block_delta", "index": 2, "delta": {"type": "text_delta", "text": "Het normale "}},
+        {"type": "content_block_delta", "index": 2, "delta": {"type": "text_delta", "text": "tarief is 21%."}},
+        {"type": "content_block_stop", "index": 2},
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+            "usage": {"output_tokens": 40, "server_tool_use": {"web_search_requests": 1}},
+        },
+        {"type": "message_stop"},
+    ]
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=_sse(events))
+
+    p = AnthropicProvider("sk-test")
+    p._client = anthropic.AsyncAnthropic(
+        api_key="sk-test", http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
+    )
+    got: list[dict[str, Any]] = []
+
+    async def sink(e: dict[str, Any]) -> None:
+        got.append(e)
+
+    r = await p.complete(
+        LLMRequest(
+            "claude-sonnet-5-5",
+            "sys",
+            [{"role": "user", "content": "btw?"}],
+            server_tools=[{"type": "web_search_20260318", "name": "web_search"}],
+        ),
+        sink,
+    )
+    assert {"type": "server_tool", "name": "web_search", "input": search_input} in got
+    assert {"type": "server_tool_result", "name": "web_search", "count": 1, "error": None} in got
+    assert "".join(e["text"] for e in got if e["type"] == "text") == "Het normale tarief is 21%."
+    assert r.text() == "Het normale tarief is 21%."
+    assert r.usage.web_search_requests == 1 and r.container_id == "cntr_1"
+    assert [b["type"] for b in r.content] == ["server_tool_use", "web_search_tool_result", "text"]
+
+
+async def test_server_tools_and_container_in_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    p = AnthropicProvider("sk-test")
+    seen: dict[str, Any] = {}
+
+    async def fake_create(**kw: Any) -> _Msg:
+        seen.update(kw)
+        return _Msg()
+
+    monkeypatch.setattr(p._client.beta.messages, "create", fake_create)
+    web = {"type": "web_search_20260318", "name": "web_search"}
+    await p.complete(LLMRequest("claude-sonnet-5-5", "s", [], [{"name": "t"}], server_tools=[web], container="c1"))
+    assert seen["tools"] == [{"name": "t"}, web] and seen["container"] == "c1"

@@ -168,3 +168,16 @@ td.detail { color: var(--muted); font-family: ui-monospace, monospace; font-size
   .threads { display: none; }
   .chat, .panel, .conversation { height: calc(100vh - 56px); }
 }
+
+/* M2: live answers, web activity, sources, uploads */
+.bubble.streaming { border-color: var(--accent, #4fb3d9); }
+.trace.web { color: var(--accent, #4fb3d9); }
+.trace.live { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.55; } }
+.sources { margin-top: 6px; font-size: 0.85em; max-width: 100%; }
+.sources summary { cursor: pointer; color: var(--muted); }
+.sources ol { margin: 6px 0 0 18px; padding: 0; }
+.sources li { margin: 2px 0; }
+.sources li:not(.cited) a { opacity: 0.75; }
+.sources a { color: var(--accent, #4fb3d9); overflow-wrap: anywhere; }
+.composer-row .attach { font-size: 1.1em; padding: 0 10px; }

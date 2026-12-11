@@ -7,6 +7,7 @@ model server) implement the same interface and translate at their boundary. See 
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -24,6 +25,8 @@ class Usage:
     output_tokens: int = 0
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    web_search_requests: int = 0
+    web_fetch_requests: int = 0
 
 
 @dataclass
@@ -33,6 +36,9 @@ class LLMResponse:
     model: str
     usage: Usage = field(default_factory=Usage)
     refusal_category: str | None = None
+    # Server-side tools (web search/fetch with dynamic filtering) run in a container; a paused turn must resume
+    # in the same one.
+    container_id: str | None = None
 
     def text(self) -> str:
         return "\n".join(b.get("text", "") for b in self.content if b.get("type") == "text").strip()
@@ -49,6 +55,16 @@ class LLMRequest:
     tools: list[dict[str, Any]] = field(default_factory=list)
     max_tokens: int = 16000
     effort: str | None = None
+    # Provider-executed tools, e.g. {"type": "web_search_20260318", "name": "web_search"}.
+    server_tools: list[dict[str, Any]] = field(default_factory=list)
+    container: str | None = None
+
+
+# Progress events while a response is generated:
+#   {"type": "text", "text": "..."}                                   a piece of the answer
+#   {"type": "server_tool", "name": "web_search", "input": {...}}      the model started a web search/fetch
+#   {"type": "server_tool_result", "name": "...", "count": n, "error": str | None}
+EventSink = Callable[[dict[str, Any]], Awaitable[None]]
 
 
 class LLMProvider(Protocol):
@@ -56,4 +72,4 @@ class LLMProvider(Protocol):
 
     def configured(self) -> bool: ...
 
-    async def complete(self, request: LLMRequest) -> LLMResponse: ...
+    async def complete(self, request: LLMRequest, on_event: EventSink | None = None) -> LLMResponse: ...

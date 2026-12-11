@@ -18,7 +18,7 @@ AURIX_TEST_DATABASE_URL=postgresql+asyncpg://aurix:<pw>@127.0.0.1:5432/aurix_tes
 
 The suite uses `ScriptedProvider` (tests/conftest.py), a test double that returns queued model responses and records every request. It exists only in tests; the application never falls back to scripted answers.
 
-### What is covered (59 tests)
+### What is covered (74 tests)
 
 | Area | Tests |
 |---|---|
@@ -29,7 +29,8 @@ The suite uses `ScriptedProvider` (tests/conftest.py), a test double that return
 | Auth / permissions | token verification, Level-3 phrase |
 | Memory | add/search/correct/outdate/delete, expiry, refusal of credentials and IBANs, assumption labelling |
 | Orchestrator (via HTTP) | plain turn; L1 tool; L2 pause → approve → execute; decline with note; parallel calls returned together in order; L3 phrase; cancel; budget guard (HTTP 402); LLM errors surfaced; loop bound; memory in context; routing visible/overridable; transcript ordering |
-| Anthropic adapter | request shape (effort, caching, refusal fallbacks), error translation, missing credentials |
+| Anthropic adapter | request shape (effort, caching, refusal fallbacks, server tools, container), error translation, missing credentials, web search cost; a streamed response with web search fed through the real SDK (events, usage, container) |
+| World / research (M2) | science search over mocked OpenAlex/arXiv (formatting, untrusted wrapper, partial failure); `report_save` never overwrites and refuses non-http links; text extraction from PDF/DOCX/XLSX; uploads (sanitised names, de-duplication, type and size limits, unreadable files removed); `pause_turn` resumed in the same container; sources per message; web tools switchable; SSE stream (text, tool steps, final result, errors, resumed approvals); additive schema upgrade of a 0.1.x database |
 
 ## Frontend
 
@@ -48,6 +49,10 @@ npm run build      # type-check + production build
 | 2026-12-11 | Clean `pip install` + `aurix-server` on PostgreSQL, console served at `/` | health, status, chat (clear "no credentials" notice), audit chain OK |
 | 2026-12-11 | Console driven in headless Chromium against Core with scripted model: login → L1 calculation → L2 file write approval → file created → audit intact | passed; screenshots in `docs/screenshots/` |
 | 2026-12-11 | `docker compose build` | **not verified**: Docker Hub and the ECR mirror rate-limited this environment |
+| 2026-12-11 | 0.2.0: `pytest` on SQLite | 74 passed |
+| 2026-12-11 | 0.2.0: API + M2 tests on PostgreSQL 16; additive upgrade on PostgreSQL (column dropped, re-added, second run no-op) | 27 passed; upgrade OK |
+| 2026-12-11 | 0.2.0: console in headless Chromium with a slowly streaming scripted model: live text and "Searching the web" activity while answering, sources with safe links, document upload → `workspace_read` → answer | passed; screenshots `docs/screenshots/m2-*.png` |
+| 2026-12-11 | 0.2.0: real web search, OpenAlex and arXiv | **not verified here**: no API key in this environment and those hosts are blocked; first live check on the laptop |
 | 2026-12-11 | Owner's Windows laptop (Python 3.12, Node 26): install per docs/INSTALLATIE-WINDOWS.md, login, live chat with the Anthropic API | works after two fixes found here: chat crashed without a time zone database (added `tzdata`), and token/hash mix-ups (added `check` and `new-token --save`) |
 
 ## Manual acceptance checklist (run once a key is configured)
@@ -57,3 +62,7 @@ npm run build      # type-check + production build
 3. "Remember that I prefer reports in English" → memory item of kind `preference` appears in Memory.
 4. "Write a file plan.md with a 3-step plan" → approval card appears; decline with a note → AURIX acknowledges and does not retry.
 5. System page shows non-zero spend; Audit page shows "Hash chain intact".
+6. "Wat is vandaag de wisselkoers euro–dollar?" → text appears live, "Searching the web" shows, answer lists sources.
+7. "Zoek recente wetenschappelijke artikelen over warmtepompen in oude woningen" → uses `science_search`, cites papers.
+8. Upload a PDF with 📎 and ask for a summary → `workspace_read` on `documents/...`, summary in the reply.
+9. "Maak hier een rapport van en bewaar het" → a file appears in `workspace/reports` with a sources section.

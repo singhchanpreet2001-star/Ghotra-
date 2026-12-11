@@ -40,6 +40,32 @@ export interface ToolTrace {
   input?: Record<string, unknown>;
   error?: boolean;
   output?: string;
+  /** Executed by Anthropic (web search / web fetch), not by AURIX. */
+  server?: boolean;
+}
+
+export interface Source {
+  url: string;
+  title: string;
+  /** True when the answer cites it; false for pages the model only looked at. */
+  cited: boolean;
+}
+
+export type StreamEvent =
+  | { type: "start"; conversation_id: string; language: string | null; route: TurnResult["route"] }
+  | { type: "text"; text: string }
+  | { type: "server_tool"; name: string; input: Record<string, unknown> }
+  | { type: "server_tool_result"; name: string; count: number; error: string | null }
+  | { type: "tool"; name: string; status: string; input?: Record<string, unknown> }
+  | { type: "paused" }
+  | { type: "done"; result: TurnResult }
+  | { type: "error"; status: number; detail: string };
+
+export interface UploadedDocument {
+  path: string;
+  bytes: number;
+  chars: number;
+  preview: string;
 }
 
 export interface ChatMessage {
@@ -47,6 +73,7 @@ export interface ChatMessage {
   role: "user" | "assistant" | "tool";
   text: string;
   tools: ToolTrace[];
+  sources?: Source[];
   model: string | null;
   created_at: string;
 }
@@ -134,6 +161,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
+  return parse<T>(res);
+}
+
+async function parse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let msg = res.statusText;
     try {
@@ -147,6 +178,39 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return res.json() as Promise<T>;
 }
 
+/** POST that answers with server-sent events; resolves with the final turn result. */
+async function stream(path: string, body: unknown, onEvent: (e: StreamEvent) => void): Promise<TurnResult> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${auth.get() ?? ""}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok || !res.body) return parse<TurnResult>(res);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let cut: number;
+    while ((cut = buffer.indexOf("\n\n")) >= 0) {
+      const chunk = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      const data = chunk
+        .split("\n")
+        .filter((l) => l.startsWith("data: "))
+        .map((l) => l.slice(6))
+        .join("\n");
+      if (!data) continue;
+      const event = JSON.parse(data) as StreamEvent;
+      if (event.type === "done") return event.result;
+      if (event.type === "error") throw new ApiError(event.status, event.detail);
+      onEvent(event);
+    }
+  }
+  throw new ApiError(0, "The connection to AURIX closed before the answer was complete. Reload the conversation.");
+}
+
 export const api = {
   status: () => call<SystemStatus>("GET", "/api/status"),
   tools: () => call<ToolInfo[]>("GET", "/api/tools"),
@@ -157,8 +221,27 @@ export const api = {
   cancel: (id: string) => call<TurnResult>("POST", `/api/conversations/${id}/cancel`),
   deleteConversation: (id: string) => call<unknown>("DELETE", `/api/conversations/${id}`),
   approvals: (status = "pending") => call<Approval[]>("GET", `/api/approvals?status=${status}`),
+  chatStream: (message: string, onEvent: (e: StreamEvent) => void, conversation_id?: string, tier?: Tier) =>
+    stream("/api/chat/stream", { message, conversation_id, tier }, onEvent),
   decide: (id: string, approve: boolean, confirmation?: string, note?: string) =>
     call<TurnResult>("POST", `/api/approvals/${id}/decision`, { approve, confirmation, note }),
+  decideStream: (
+    id: string,
+    approve: boolean,
+    onEvent: (e: StreamEvent) => void,
+    confirmation?: string,
+    note?: string,
+  ) => stream(`/api/approvals/${id}/decision/stream`, { approve, confirmation, note }, onEvent),
+  uploadDocument: async (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch("/api/documents", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${auth.get() ?? ""}` },
+      body: form,
+    });
+    return parse<UploadedDocument>(res);
+  },
   memory: (opts: { q?: string; include_outdated?: boolean } = {}) => {
     const p = new URLSearchParams();
     if (opts.q) p.set("q", opts.q);

@@ -34,7 +34,7 @@ flowchart TB
 
   subgraph Capabilities
     MEM[Memory<br/>built: keyword · M2: semantic]
-    WORLD[World intelligence<br/>next M2]
+    WORLD[World intelligence<br/>M2 part 1]
     FIN[Financial intelligence<br/>later M6]
     LAB[Science lab<br/>later M7]
     SWF[Software factory<br/>later M7]
@@ -127,8 +127,10 @@ A declined action is returned to the model as an error result with the owner's n
 ### Memory [built: M1 · next: M2]
 Typed items: `fact`, `preference`, `decision`, `project`, `assumption` (with confidence), `temporary` (with expiry). Corrections create a new item and mark the old one `outdated`; deletion is permanent and owner-controlled. Obvious credentials and IBANs are refused. Retrieval: M1 keyword search; M2 adds embeddings in pgvector (local embedding model, e.g. a multilingual-e5 class model, so memory content does not leave the machine for indexing) with hybrid keyword+vector ranking, and automatic conversation summaries.
 
-### World intelligence [next: M2]
-Web search and fetch through Anthropic's server-side `web_search`/`web_fetch` tools (no extra vendor; citations built in), plus direct APIs for science (arXiv, Semantic Scholar, OpenAlex, Crossref – free). Every fetched document is wrapped as untrusted input. Research reports store their source list; each claim in a report links to a source.
+### World intelligence [M2 part 1: built]
+Web search and fetch run as Anthropic server tools (`web_search_20260318`, `web_fetch_20260318`): Anthropic executes them, with dynamic filtering of results before they reach the context, and returns the results and citations inside the response. AURIX declares them next to its own tools, stores the blocks verbatim in the transcript, resumes `pause_turn` responses in the same container, costs each search, and derives a per-message source list (cited sources first) for the console. Science search calls OpenAlex and arXiv directly (free, no key); its output is wrapped as untrusted input. Uploaded documents (PDF, DOCX, XLSX, text) live in `workspace/documents`; their text is extracted locally on read and wrapped as untrusted. `report_save` writes Markdown reports with a sources section to `workspace/reports` and never overwrites.
+
+Streaming: the provider takes an optional event sink; with it, the Anthropic adapter uses the SDK's streaming API and forwards text deltas and server-tool activity. The API turns these into server-sent events (`/api/chat/stream`); the turn runs to completion even if the browser disconnects, so the transcript stays consistent.
 
 ### Voice intelligence [next: M3]
 A separate **voice node** process on the machine with the microphone:

@@ -6,7 +6,7 @@ This directory is self-contained. The rest of the repository (Ghotra Transport T
 
 ![Approval flow](docs/screenshots/m1-approval.png)
 
-## What works today (v0.1.0, milestone M1)
+## What works today (v0.2.0, milestones M1 and M2 part 1)
 
 | Capability | State |
 |---|---|
@@ -18,7 +18,10 @@ This directory is self-contained. The rest of the repository (Ghotra Transport T
 | Hash-chained audit log of every action, visible in the console | built |
 | Monthly budget guard and per-call cost tracking | built |
 | Console: conversation, approvals, memory, audit, system | built |
-| Voice, web research, agents, automation, finance, smart home, code sandbox | **not built yet** — see [ROADMAP.md](ROADMAP.md) |
+| Live (streamed) answers | built |
+| Web search and page reading with a source list per answer; scholarly search (OpenAlex, arXiv) | built (first live check on your laptop) |
+| Document upload (PDF, Word, Excel, text) and research reports with sources | built |
+| Semantic memory, backups, voice, agents, automation, finance, smart home, code sandbox | **not built yet** — see [ROADMAP.md](ROADMAP.md) |
 
 ## Quick start (development, no Docker)
 

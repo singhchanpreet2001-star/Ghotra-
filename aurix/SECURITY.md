@@ -31,6 +31,14 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 * The owner can delete any conversation and any memory item; deletions are recorded in the audit log (the log keeps the fact of deletion, not the content).
 * The audit log stores tool inputs (redacted for key-like fields) so actions can be reviewed.
 
+## Research and documents (M2)
+
+* Web search and fetch are executed by Anthropic; AURIX never fetches arbitrary URLs itself. Web content reaches the model as tool results, which the system prompt treats as data. Searches and fetches are capped per call (`AURIX_WEB_MAX_*`) and costed in the budget.
+* Science search contacts only `api.openalex.org` and `export.arxiv.org` over HTTPS, sending only the search terms (and the optional `AURIX_OPENALEX_MAILTO`).
+* Uploads: allow-listed file types, size limit (`AURIX_MAX_UPLOAD_MB`), file names sanitised, stored only inside `workspace/documents`, never executed; files that cannot be read are deleted again. Their text is wrapped as untrusted when read.
+* Source links in the console are shown only for http/https URLs and open with `rel="noopener noreferrer"`.
+* Uploading a document sends its text to the model provider when AURIX reads it; do not upload documents you may not share with Anthropic.
+
 ## Known limitations (M1)
 
 * Single owner, single static bearer token. The console keeps it in `localStorage`; an XSS bug in the console would expose it. Mitigation now: no third-party scripts, no HTML rendering of model output (plain text only), localhost binding. Planned: passkeys + HttpOnly session cookies (M5).

@@ -21,7 +21,7 @@ Personal + business use, ~40 turns/day (≈1,200/month): 25 % fast, 65 % standar
 | Standard tier conversation | 18–28 | ~780 turns |
 | Deep tier (analysis, planning, code) | 8–15 | ~120 turns, longer outputs |
 | Fast tier | < 1 | |
-| Research (M2): web search tool + reading pages | 8–20 | Web search is billed per search (≈$10 per 1,000 – verify) plus the tokens of pages read; ~30 reports/month |
+| Research (M2): web search tool + reading pages | 8–20 | Web search: USD 10 per 1,000 searches (counted by AURIX at USD 0.01 each) plus the tokens of results and pages read; ~30 reports/month. Caps: `AURIX_WEB_MAX_SEARCHES_PER_CALL`, `AURIX_WEB_FETCH_MAX_TOKENS` |
 | Embeddings (M2) | 0 | local model |
 | Speech-to-text / wake word / Dutch & English TTS (M3) | 0 | local (faster-whisper, openWakeWord, Piper) |
 | Punjabi TTS (M3) | 0–5 | local option or a cloud voice; to be evaluated |

@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from aurix.config import Settings
 from aurix.db import Base, Database
-from aurix.llm.base import LLMError, LLMRequest, LLMResponse, Usage
+from aurix.llm.base import EventSink, LLMError, LLMRequest, LLMResponse, Usage
 from aurix.main import create_app
 
 TOKEN = "test-owner-token"
@@ -49,7 +49,11 @@ class ScriptedProvider:
         self.queue.append(LLMResponse(content, "tool_use", "claude-sonnet-5-5", Usage(10, 10)))
         return self
 
-    async def complete(self, request: LLMRequest) -> LLMResponse:
+    def raw(self, response: LLMResponse) -> ScriptedProvider:
+        self.queue.append(response)
+        return self
+
+    async def complete(self, request: LLMRequest, on_event: EventSink | None = None) -> LLMResponse:
         # Snapshot: the orchestrator rebuilds the list each call, but be safe.
         self.requests.append(
             LLMRequest(
@@ -59,6 +63,8 @@ class ScriptedProvider:
                 request.tools,
                 request.max_tokens,
                 request.effort,
+                list(request.server_tools),
+                request.container,
             )
         )
         if not self.queue:
@@ -66,6 +72,15 @@ class ScriptedProvider:
         item = self.queue.pop(0)
         if isinstance(item, LLMError):
             raise item
+        if on_event:
+            # Stream text in two pieces, like the real provider streams deltas.
+            for block in item.content:
+                if block.get("type") == "text" and block.get("text"):
+                    t = block["text"]
+                    await on_event({"type": "text", "text": t[: len(t) // 2]})
+                    await on_event({"type": "text", "text": t[len(t) // 2 :]})
+                elif block.get("type") == "server_tool_use":
+                    await on_event({"type": "server_tool", "name": block["name"], "input": block.get("input", {})})
         return item
 
 

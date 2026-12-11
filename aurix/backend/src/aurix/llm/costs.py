@@ -23,6 +23,8 @@ PRICES: dict[str, tuple[float, float, float]] = {
     "claude-fable-5-2": (8.00, 40.00, 0.20),
 }
 _WORST = (8.00, 40.00, 0.80)
+# Server tools: web search is USD 10 per 1,000 searches; web fetch has no fee beyond the tokens it adds.
+WEB_SEARCH_USD = 0.01
 
 
 def cost_usd(model: str, usage: Usage) -> float:
@@ -32,7 +34,7 @@ def cost_usd(model: str, usage: Usage) -> float:
         + usage.cache_write_tokens * inp * 1.25
         + usage.cache_read_tokens * cread
         + usage.output_tokens * out
-    ) / 1_000_000
+    ) / 1_000_000 + usage.web_search_requests * WEB_SEARCH_USD
 
 
 def month_start(now: datetime | None = None) -> datetime:
@@ -55,6 +57,7 @@ async def record_usage(
         output_tokens=usage.output_tokens,
         cache_read_tokens=usage.cache_read_tokens,
         cache_write_tokens=usage.cache_write_tokens,
+        web_search_requests=usage.web_search_requests,
         cost_usd=cost_usd(model, usage),
         conversation_id=conversation_id,
     )

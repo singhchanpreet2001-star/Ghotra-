@@ -22,11 +22,15 @@ Specification analysis, environment assessment, architecture, technology choices
 - [ ] Docker image build verified (blocked here by registry rate limits; verify on the laptop)
 
 ## M2 – World intelligence & semantic memory
-- Streaming responses to the console (server-sent events)
-- Web search/fetch via Anthropic server tools with citation capture; source list per answer
-- Science search tools: arXiv, Semantic Scholar, OpenAlex, Crossref
-- Research report generator (plan → search → read → compare → report with sources) saved to workspace
-- Document ingestion (PDF, DOCX, XLSX) into the workspace with untrusted-content handling
+Part 1 ✅ (0.2.0, 2026-12-11, verified with a scripted model; first live run on the laptop pending):
+- [x] Streaming responses to the console (server-sent events), including resumed turns after an approval
+- [x] Web search/fetch via Anthropic server tools (dynamic filtering) with citation capture; source list per answer; `pause_turn` resumed in the same container; searches costed at USD 0.01
+- [x] Science search tool: OpenAlex + arXiv (Semantic Scholar and Crossref not added: OpenAlex covers Crossref's DOI metadata; Semantic Scholar needs an API key for reliable rates)
+- [x] `report_save`: research reports with a sources section, saved to `workspace/reports`, never overwriting
+- [x] Document upload (PDF, DOCX, XLSX, text) into `workspace/documents`, read as untrusted content
+- [x] Additive schema upgrade at startup (adds new columns to an existing database)
+
+Part 2 (next):
 - pgvector embeddings with a local multilingual embedding model; hybrid retrieval
 - Conversation summaries into project memory
 - Alembic migrations; nightly backup script

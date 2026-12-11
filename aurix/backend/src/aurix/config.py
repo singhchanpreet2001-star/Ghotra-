@@ -48,6 +48,17 @@ class Settings(BaseSettings):
     max_tool_iterations: int = 12
     max_output_tokens: int = 16000
 
+    # World/research (M2). Web search is billed by Anthropic per search (USD 10 per 1,000) on top of tokens.
+    web_tools_enabled: bool = True
+    web_max_searches_per_call: int = 5
+    web_max_fetches_per_call: int = 5
+    web_fetch_max_tokens: int = 20000
+    web_search_country: str = "BE"
+    # Scholarly search (OpenAlex + arXiv). An e-mail in the OpenAlex "mailto" parameter is optional; empty = none.
+    science_search_enabled: bool = True
+    openalex_mailto: str = ""
+    max_upload_mb: int = 25
+
     # Sandboxed file workspace that file tools may touch. Nothing outside it is reachable.
     workspace_dir: Path = Path("./data/workspace")
 

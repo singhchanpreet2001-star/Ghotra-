@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+import logging
+import re
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
+from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -18,11 +25,13 @@ from aurix.core.orchestrator import (
     approval_to_dict,
 )
 from aurix.db import ApprovalRequest, AuditEvent, Conversation, Message
+from aurix.documents.extract import SUPPORTED, ExtractionError, extract_text
 from aurix.llm.costs import spent_this_month_usd
 from aurix.memory.service import KINDS, MemoryService, to_dict
 from aurix.security import audit
 from aurix.security.auth import require_owner
 
+log = logging.getLogger("aurix.api")
 router = APIRouter()
 owner = APIRouter(prefix="/api", dependencies=[Depends(require_owner)])
 
@@ -77,7 +86,9 @@ async def status(request: Request) -> dict[str, Any]:
             "memory": "active (keyword search)",
             "security": "active",
             "voice": "not built (milestone M3)",
-            "world": "not built (milestone M2)",
+            "world": "active (web search and fetch, scholarly search, documents, reports)"
+            if st.settings.web_tools_enabled
+            else "partly active (web tools disabled in settings; scholarly search, documents, reports)",
             "automation": "not built (milestone M4)",
             "smart_home": "not built (milestone M6)",
         },
@@ -110,6 +121,47 @@ async def chat(body: ChatIn, request: Request) -> dict[str, Any]:
     return r.to_dict()
 
 
+@owner.post("/chat/stream")
+async def chat_stream(body: ChatIn, request: Request) -> StreamingResponse:
+    """Server-sent events: start, text, server_tool, server_tool_result, tool, paused, then done or error."""
+    orch = request.app.state.orchestrator
+    return _stream(lambda emit: orch.send(body.message, body.conversation_id, body.tier, emit=emit))
+
+
+def _stream(run: Any) -> StreamingResponse:
+    queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+
+    async def emit(event: dict[str, Any]) -> None:
+        await queue.put(event)
+
+    async def worker() -> None:
+        try:
+            result = await run(emit)
+            await queue.put({"type": "done", "result": result.to_dict()})
+        except Exception as e:
+            try:
+                http = _errors(e)
+                await queue.put({"type": "error", "status": http.status_code, "detail": http.detail})
+            except Exception as unexpected:
+                log.exception("streamed turn failed")
+                detail = f"Internal error ({type(unexpected).__name__}: {unexpected}). See the AURIX server window."
+                await queue.put({"type": "error", "status": 500, "detail": detail})
+        finally:
+            await queue.put(None)
+
+    async def events() -> AsyncIterator[str]:
+        # The turn runs to completion even if the browser disconnects: the transcript must stay consistent.
+        task = asyncio.create_task(worker())
+        try:
+            while (event := await queue.get()) is not None:
+                yield f"data: {json.dumps(event, default=str)}\n\n"
+        finally:
+            if not task.done():
+                await asyncio.shield(task)
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
 @owner.get("/conversations")
 async def conversations(request: Request) -> list[dict[str, Any]]:
     async with request.app.state.db.sessionmaker() as s:
@@ -120,15 +172,59 @@ async def conversations(request: Request) -> list[dict[str, Any]]:
         ]
 
 
+_WRAPPER = re.compile(r'^<untrusted-[0-9a-f]+ source="([^"]*)">\n')
+
+
+def _display_output(text: str) -> str:
+    """Show external data as '[from <source>] ...' instead of the raw untrusted-content wrapper."""
+    m = _WRAPPER.match(text)
+    return f"[from {m.group(1)}] {text[m.end() :]}" if m else text
+
+
+def _web_url(url: Any) -> str | None:
+    return url if isinstance(url, str) and urlparse(url).scheme in ("http", "https") else None
+
+
+def _add_source(sources: dict[str, dict[str, Any]], url: Any, title: Any, cited: bool) -> None:
+    if not (u := _web_url(url)):
+        return
+    src = sources.setdefault(u, {"url": u, "title": (title or u) if isinstance(title, str) else u, "cited": False})
+    src["cited"] = src["cited"] or cited
+
+
 def _visible(m: Message) -> dict[str, Any] | None:
     """Owner-facing view of a transcript entry (system context and thinking blocks hidden)."""
     if m.role == "system":
         return None
     texts, tools = [], []
+    sources: dict[str, dict[str, Any]] = {}
     for b in m.content:
-        if b.get("type") == "text":
+        btype = b.get("type")
+        if btype == "text":
             texts.append(b.get("text", ""))
-        elif b.get("type") == "tool_use":
+            for c in b.get("citations") or []:
+                _add_source(sources, c.get("url"), c.get("title") or c.get("document_title"), cited=True)
+        elif btype == "server_tool_use":
+            tools.append({"kind": "call", "name": b.get("name"), "input": b.get("input"), "server": True})
+        elif btype == "web_search_tool_result":
+            c = b.get("content")
+            if isinstance(c, list):
+                for r in c:
+                    _add_source(sources, r.get("url"), r.get("title"), cited=False)
+                tools.append({"kind": "result", "error": False, "output": f"{len(c)} web results", "server": True})
+            else:
+                code = (c or {}).get("error_code", "unknown") if isinstance(c, dict) else "unknown"
+                tools.append({"kind": "result", "error": True, "output": f"web search failed: {code}", "server": True})
+        elif btype == "web_fetch_tool_result":
+            c = b.get("content") or {}
+            if c.get("type") == "web_fetch_result":
+                title = ((c.get("content") or {}).get("title")) if isinstance(c.get("content"), dict) else None
+                _add_source(sources, c.get("url"), title, cited=False)
+                tools.append({"kind": "result", "error": False, "output": f"read {c.get('url')}", "server": True})
+            else:
+                code = c.get("error_code", "unknown")
+                tools.append({"kind": "result", "error": True, "output": f"web fetch failed: {code}", "server": True})
+        elif btype == "tool_use":
             tools.append({"kind": "call", "name": b.get("name"), "input": b.get("input")})
         elif b.get("type") == "tool_result":
             c = b.get("content")
@@ -136,7 +232,7 @@ def _visible(m: Message) -> dict[str, Any] | None:
                 {
                     "kind": "result",
                     "error": bool(b.get("is_error")),
-                    "output": c if isinstance(c, str) else str(c)[:2000],
+                    "output": _display_output(c)[:2000] if isinstance(c, str) else str(c)[:2000],
                 }
             )
     if not texts and not tools:
@@ -148,6 +244,8 @@ def _visible(m: Message) -> dict[str, Any] | None:
         "role": role,
         "text": "\n".join(texts).strip(),
         "tools": tools,
+        # Cited sources first; other pages the model looked at follow.
+        "sources": sorted(sources.values(), key=lambda x: not x["cited"]),
         "model": m.model,
         "created_at": m.created_at,
     }
@@ -213,6 +311,12 @@ async def approvals(request: Request, status: str = "pending") -> list[dict[str,
         if status != "all":
             q = q.where(ApprovalRequest.status == status)
         return [approval_to_dict(a) for a in (await s.execute(q)).scalars()]
+
+
+@owner.post("/approvals/{aid}/decision/stream")
+async def decide_stream(aid: str, body: DecisionIn, request: Request) -> StreamingResponse:
+    orch = request.app.state.orchestrator
+    return _stream(lambda emit: orch.decide(aid, body.approve, body.confirmation, body.note, emit=emit))
 
 
 @owner.post("/approvals/{aid}/decision")
@@ -292,6 +396,53 @@ async def memory_delete(mid: str, request: Request) -> dict[str, Any]:
             raise HTTPException(404, "memory not found")
         await audit.record(s, "owner", "memory.deleted", mid, {})
     return {"deleted": mid}
+
+
+# ------------------------------------------------------------------ documents
+
+
+def safe_filename(name: str) -> str:
+    base = re.sub(r"[^\w.\- ]+", "_", name.replace("\\", "/").rsplit("/", 1)[-1]).strip(" .")
+    return base[:120] or "document"
+
+
+@owner.post("/documents")
+async def upload_document(file: UploadFile, request: Request) -> dict[str, Any]:
+    st = request.app.state.settings
+    name = safe_filename(file.filename or "")
+    suffix = ("." + name.rsplit(".", 1)[-1].lower()) if "." in name else ""
+    if suffix not in SUPPORTED:
+        raise HTTPException(
+            400, f"unsupported file type {suffix or '(none)'}; supported: {', '.join(sorted(SUPPORTED))}"
+        )
+    limit = st.max_upload_mb * 1024 * 1024
+    data = await file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, f"file is larger than {st.max_upload_mb} MB")
+    folder = (st.workspace_dir / "documents").resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    stem, n = name[: -len(suffix)], 2
+    target = folder / name
+    while target.exists():
+        target, n = folder / f"{stem}-{n}{suffix}", n + 1
+    target.write_bytes(data)
+    try:
+        text = await asyncio.to_thread(extract_text, target)
+    except ExtractionError as e:
+        target.unlink(missing_ok=True)
+        raise HTTPException(400, str(e)) from e
+    rel = f"documents/{target.name}"
+    async with request.app.state.db.sessionmaker() as s:
+        await audit.record(s, "owner", "document.uploaded", rel, {"bytes": len(data), "chars": len(text)})
+    return {"path": rel, "bytes": len(data), "chars": len(text), "preview": text[:300]}
+
+
+@owner.get("/documents")
+async def list_documents(request: Request) -> list[dict[str, Any]]:
+    folder = request.app.state.settings.workspace_dir / "documents"
+    if not folder.is_dir():
+        return []
+    return [{"path": f"documents/{p.name}", "bytes": p.stat().st_size} for p in sorted(folder.iterdir()) if p.is_file()]
 
 
 # ------------------------------------------------------------------ audit

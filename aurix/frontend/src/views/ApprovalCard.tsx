@@ -1,9 +1,22 @@
 import { useState } from "react";
-import { api, type Approval, type TurnResult } from "../api";
+import { api, type Approval, type StreamEvent, type TurnResult } from "../api";
 
 const LEVEL_LABEL: Record<number, string> = { 2: "Confirmation required", 3: "Explicit authorization" };
 
-export function ApprovalCard({ a, onDone }: { a: Approval; onDone: (r: TurnResult) => void }) {
+export function ApprovalCard({
+  a,
+  onDone,
+  onStart,
+  onEvent,
+  onFail,
+}: {
+  a: Approval;
+  onDone: (r: TurnResult) => void;
+  /** With onEvent, the resumed turn is streamed live (used inside a conversation). */
+  onStart?: () => void;
+  onEvent?: (e: StreamEvent) => void;
+  onFail?: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [phrase, setPhrase] = useState("");
   const [note, setNote] = useState("");
@@ -14,9 +27,16 @@ export function ApprovalCard({ a, onDone }: { a: Approval; onDone: (r: TurnResul
     setBusy(true);
     setError(null);
     try {
-      onDone(await api.decide(a.id, approve, a.level >= 3 ? phrase : undefined, note || undefined));
+      const confirmation = a.level >= 3 ? phrase : undefined;
+      if (onEvent) {
+        onStart?.();
+        onDone(await api.decideStream(a.id, approve, onEvent, confirmation, note || undefined));
+      } else {
+        onDone(await api.decide(a.id, approve, confirmation, note || undefined));
+      }
     } catch (e) {
       setError((e as Error).message);
+      onFail?.();
     } finally {
       setBusy(false);
     }
