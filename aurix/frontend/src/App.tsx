@@ -1,0 +1,101 @@
+import { useCallback, useEffect, useState } from "react";
+import { ApiError, api, auth, type SystemStatus } from "./api";
+import { Conversation } from "./views/Conversation";
+import { Approvals, Audit, Memory, System } from "./views/Panels";
+
+type View = "conversation" | "approvals" | "memory" | "audit" | "system";
+const NAV: { id: View; label: string; icon: string }[] = [
+  { id: "conversation", label: "Conversation", icon: "◉" },
+  { id: "approvals", label: "Approvals", icon: "◆" },
+  { id: "memory", label: "Memory", icon: "◈" },
+  { id: "audit", label: "Audit", icon: "▤" },
+  { id: "system", label: "System", icon: "◎" },
+];
+
+function Login({ onLogin, error }: { onLogin: () => void; error: string | null }) {
+  const [token, setToken] = useState("");
+  return (
+    <div className="login">
+      <div className="orb" aria-hidden />
+      <h1>AURIX</h1>
+      <p className="muted">Enter your owner token.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          auth.set(token.trim());
+          onLogin();
+        }}
+      >
+        <input type="password" autoFocus value={token} onChange={(e) => setToken(e.target.value)} placeholder="Owner token" />
+        <button className="primary" disabled={!token.trim()}>Unlock</button>
+      </form>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+export default function App() {
+  const [view, setView] = useState<View>("conversation");
+  const [status, setStatus] = useState<SystemStatus | null>(null);
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(() => {
+    api
+      .status()
+      .then((s) => {
+        setStatus(s);
+        setAuthed(true);
+      })
+      .catch((e) => {
+        if (e instanceof ApiError && (e.status === 401 || e.status === 503)) {
+          setAuthed(false);
+          setError(e.status === 503 ? e.message : auth.get() ? "That token was not accepted." : null);
+        } else setError("AURIX Core is not reachable.");
+      });
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, 30_000);
+    return () => clearInterval(t);
+  }, [refresh]);
+
+  if (authed === false) return <Login onLogin={refresh} error={error} />;
+  if (authed === null) return <div className="login"><div className="orb" aria-hidden />{error && <p className="error">{error}</p>}</div>;
+
+  return (
+    <div className="shell">
+      <nav className="rail">
+        <div className="brand"><div className="orb small" aria-hidden /> AURIX</div>
+        {NAV.map((n) => (
+          <button key={n.id} className={view === n.id ? "active" : ""} onClick={() => setView(n.id)}>
+            <span className="icon">{n.icon}</span>
+            {n.label}
+            {n.id === "approvals" && !!status?.approvals_pending && <span className="badge">{status.approvals_pending}</span>}
+          </button>
+        ))}
+        <div className="rail-foot">
+          <div className="statusline">
+            <span className={`dot ${status?.llm.configured ? "on" : "off"}`} /> Model {status?.llm.configured ? "ready" : "not configured"}
+          </div>
+          <div className="statusline">
+            <span className={`dot ${status?.audit.ok ? "on" : "bad"}`} /> Audit {status?.audit.ok ? "intact" : "broken"}
+          </div>
+          <div className="statusline">
+            <span className="dot off" /> Voice: not built yet
+          </div>
+          <div className="statusline muted">€{status?.budget.spent_eur.toFixed(2)} / €{status?.budget.monthly_eur.toFixed(0)} this month</div>
+          <button className="link" onClick={() => { auth.clear(); setAuthed(false); setError(null); }}>Lock</button>
+        </div>
+      </nav>
+      <main>
+        {view === "conversation" && <Conversation onChange={refresh} />}
+        {view === "approvals" && <Approvals onChange={refresh} />}
+        {view === "memory" && <Memory />}
+        {view === "audit" && <Audit />}
+        {view === "system" && <System status={status} />}
+      </main>
+    </div>
+  );
+}

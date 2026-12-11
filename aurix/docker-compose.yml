@@ -1,0 +1,40 @@
+# AURIX on one always-on machine: PostgreSQL (with pgvector for M2) + AURIX Core.
+# Usage:  cp .env.example .env  (fill it in)  &&  docker compose up -d --build
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aurix
+      POSTGRES_USER: aurix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aurix -d aurix"]
+      interval: 10s
+      retries: 5
+    # Not published to the host: only AURIX Core can reach the database.
+
+  core:
+    build:
+      context: .
+      args:
+        IMAGE_REGISTRY: ${IMAGE_REGISTRY:-docker.io/library}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      AURIX_DATABASE_URL: postgresql+asyncpg://aurix:${POSTGRES_PASSWORD}@db:5432/aurix
+      AURIX_ENV: production
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - workspace:/data/workspace
+    # Bound to localhost only. Remote/phone access goes through a VPN (Tailscale/WireGuard), see SECURITY.md.
+    ports:
+      - "127.0.0.1:8400:8400"
+
+volumes:
+  pgdata:
+  workspace:

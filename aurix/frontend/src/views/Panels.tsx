@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, type Approval, type AuditEvent, type ChainStatus, type MemoryItem, type SystemStatus, type ToolInfo } from "../api";
+import { ApprovalCard } from "./ApprovalCard";
+
+const fmt = (s: string | null) => (s ? new Date(s.endsWith("Z") || s.includes("+") ? s : s + "Z").toLocaleString() : "");
+
+export function Approvals({ onChange }: { onChange: () => void }) {
+  const [items, setItems] = useState<Approval[]>([]);
+  const [history, setHistory] = useState<Approval[]>([]);
+  const load = useCallback(() => {
+    api.approvals().then(setItems);
+    api.approvals("all").then((a) => setHistory(a.filter((x) => x.status !== "pending").slice(0, 30)));
+    onChange();
+  }, [onChange]);
+  useEffect(load, [load]);
+  return (
+    <div className="panel">
+      <h1>Approvals</h1>
+      <p className="lead">Level 2 actions need your confirmation; level 3 actions need an explicit authorization phrase.</p>
+      {items.length === 0 && <p className="muted">Nothing is waiting for you.</p>}
+      {items.map((a) => <ApprovalCard key={a.id} a={a} onDone={load} />)}
+      {history.length > 0 && (
+        <>
+          <h2>Recent decisions</h2>
+          <table>
+            <thead><tr><th>When</th><th>Level</th><th>Action</th><th>Decision</th></tr></thead>
+            <tbody>
+              {history.map((a) => (
+                <tr key={a.id}>
+                  <td>{fmt(a.decided_at)}</td>
+                  <td><span className={`level-badge l${a.level}`}>L{a.level}</span></td>
+                  <td>{a.summary}</td>
+                  <td className={a.status === "approved" ? "ok" : "warn"}>{a.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
+  );
+}
+
+const KINDS = ["fact", "preference", "decision", "project", "assumption", "temporary"];
+
+export function Memory() {
+  const [items, setItems] = useState<MemoryItem[]>([]);
+  const [q, setQ] = useState("");
+  const [outdated, setOutdated] = useState(false);
+  const [kind, setKind] = useState("fact");
+  const [content, setContent] = useState("");
+  const [hours, setHours] = useState(24);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const load = useCallback(() => {
+    api.memory({ q: q || undefined, include_outdated: outdated }).then(setItems);
+  }, [q, outdated]);
+  useEffect(load, [load]);
+
+  async function act(p: Promise<unknown>) {
+    setError(null);
+    try {
+      await p;
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <div className="panel">
+      <h1>Memory</h1>
+      <p className="lead">What AURIX remembers. Facts are confirmed, assumptions are not. Corrections keep the old version as outdated until you delete it.</p>
+      <div className="row form">
+        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          {KINDS.map((k) => <option key={k}>{k}</option>)}
+        </select>
+        <input className="grow" value={content} onChange={(e) => setContent(e.target.value)} placeholder="Something AURIX should remember" />
+        {kind === "temporary" && (
+          <input type="number" min={1} value={hours} onChange={(e) => setHours(+e.target.value)} title="Valid for hours" style={{ width: 80 }} />
+        )}
+        <button className="primary" disabled={!content.trim()} onClick={() => act(api.addMemory(kind, content, kind === "temporary" ? hours : undefined).then(() => setContent("")))}>
+          Remember
+        </button>
+      </div>
+      <div className="row form">
+        <input className="grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search memory" />
+        <label className="check"><input type="checkbox" checked={outdated} onChange={(e) => setOutdated(e.target.checked)} /> include outdated</label>
+      </div>
+      {error && <p className="error">{error}</p>}
+      <ul className="memory-list">
+        {items.map((m) => (
+          <li key={m.id} className={m.live ? "" : "dim"}>
+            <div className="memory-head">
+              <span className={`kind k-${m.kind}`}>{m.kind}</span>
+              {m.kind === "assumption" && <span className="muted">confidence {Math.round(m.confidence * 100)}%</span>}
+              {!m.live && <span className="muted">{m.status === "outdated" ? "outdated" : "expired"}</span>}
+              {m.expires_at && <span className="muted">until {fmt(m.expires_at)}</span>}
+              <span className="muted grow-right">{m.source} · {fmt(m.created_at)}</span>
+            </div>
+            {editing?.id === m.id ? (
+              <div className="row">
+                <input className="grow" value={editing.text} onChange={(e) => setEditing({ id: m.id, text: e.target.value })} />
+                <button className="primary small" onClick={() => act(api.correctMemory(m.id, editing.text).then(() => setEditing(null)))}>Save correction</button>
+                <button className="ghost small" onClick={() => setEditing(null)}>Cancel</button>
+              </div>
+            ) : (
+              <p>{m.content}</p>
+            )}
+            <div className="row actions">
+              {m.status === "active" && <button className="link" onClick={() => setEditing({ id: m.id, text: m.content })}>Correct</button>}
+              {m.status === "active" && <button className="link" onClick={() => act(api.outdateMemory(m.id))}>Mark outdated</button>}
+              <button className="link danger" onClick={() => confirm("Delete this memory permanently?") && act(api.deleteMemory(m.id))}>Delete</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {items.length === 0 && <p className="muted">No memories{q ? " match" : " yet"}.</p>}
+    </div>
+  );
+}
+
+export function Audit() {
+  const [data, setData] = useState<{ chain: ChainStatus; events: AuditEvent[] } | null>(null);
+  useEffect(() => { api.audit().then(setData); }, []);
+  if (!data) return <div className="panel"><p className="muted">Loading…</p></div>;
+  return (
+    <div className="panel">
+      <h1>Audit log</h1>
+      <p className={`chain ${data.chain.ok ? "ok" : "bad"}`}>
+        {data.chain.ok
+          ? `Hash chain intact · ${data.chain.events} events · head ${data.chain.head?.slice(0, 12)}…`
+          : `Hash chain BROKEN at event ${data.chain.broken_at}: ${data.chain.reason}`}
+      </p>
+      <table>
+        <thead><tr><th>#</th><th>When</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
+        <tbody>
+          {data.events.map((e) => (
+            <tr key={e.seq}>
+              <td className="muted">{e.seq}</td>
+              <td>{fmt(e.at)}</td>
+              <td>{e.actor}</td>
+              <td><code>{e.action}</code></td>
+              <td className="muted">{e.target}</td>
+              <td className="detail">{JSON.stringify(e.detail)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function System({ status }: { status: SystemStatus | null }) {
+  const [tools, setTools] = useState<ToolInfo[]>([]);
+  useEffect(() => { api.tools().then(setTools); }, []);
+  if (!status) return <div className="panel"><p className="muted">Loading…</p></div>;
+  const pct = Math.min(100, (status.budget.spent_eur / status.budget.monthly_eur) * 100);
+  return (
+    <div className="panel">
+      <h1>System</h1>
+      <div className="cards">
+        <div className="card">
+          <h3>Language models</h3>
+          <p className={status.llm.configured ? "ok" : "warn"}>
+            {status.llm.provider}: {status.llm.configured ? "configured" : "no API key configured"}
+          </p>
+          {Object.entries(status.llm.models).map(([t, m]) => <p key={t} className="muted">{t}: {m}</p>)}
+        </div>
+        <div className="card">
+          <h3>Monthly AI budget</h3>
+          <p className="big">€{status.budget.spent_eur.toFixed(2)} <span className="muted">/ €{status.budget.monthly_eur.toFixed(0)}</span></p>
+          <div className="meter"><div style={{ width: `${pct}%` }} className={pct > 80 ? "hot" : ""} /></div>
+        </div>
+        <div className="card">
+          <h3>Subsystems</h3>
+          {Object.entries(status.subsystems).map(([k, v]) => (
+            <p key={k}><span className={`dot ${v.startsWith("active") ? "on" : "off"}`} /> {k.replace("_", " ")} <span className="muted">— {v}</span></p>
+          ))}
+        </div>
+      </div>
+      <h2>Tools available to AURIX</h2>
+      <table>
+        <thead><tr><th>Tool</th><th>Level</th><th>Description</th></tr></thead>
+        <tbody>
+          {tools.map((t) => (
+            <tr key={t.name}>
+              <td><code>{t.name}</code></td>
+              <td><span className={`level-badge l${t.level}`}>L{t.level}</span></td>
+              <td>{t.description}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted small">AURIX Core {status.version} · {status.env}</p>
+    </div>
+  );
+}

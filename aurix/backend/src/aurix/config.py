@@ -1,0 +1,63 @@
+"""Central configuration. All settings come from environment variables (prefix AURIX_) or a .env file.
+
+Secrets are typed as SecretStr so they never appear in logs, reprs or API responses.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="AURIX_", env_file=".env", extra="ignore")
+
+    env: str = "development"
+    host: str = "127.0.0.1"
+    port: int = 8400
+    timezone: str = "Europe/Brussels"
+
+    # Database: PostgreSQL in production, SQLite allowed for development and tests.
+    database_url: str = "sqlite+aiosqlite:///./data/aurix.db"
+
+    # Owner authentication. Store only the SHA-256 hex digest of the owner token.
+    # Generate with: python -m aurix.security.auth new-token
+    owner_token_sha256: str = ""
+
+    # Anthropic. The SDK also reads ANTHROPIC_API_KEY directly; this field lets .env provide it.
+    anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
+
+    # Model tiers. See docs/adr/0003-model-routing.md.
+    model_fast: str = "claude-haiku-5-5"
+    model_standard: str = "claude-sonnet-5-5"
+    model_deep: str = "claude-opus-5-5"
+    default_tier: str = "standard"
+    refusal_fallbacks: bool = True
+
+    # Cost control (EUR). Requests are refused once the month's estimated spend reaches the cap.
+    monthly_budget_eur: float = 60.0
+    usd_to_eur: float = 0.92
+
+    # Agent loop safety.
+    max_tool_iterations: int = 12
+    max_output_tokens: int = 16000
+
+    # Sandboxed file workspace that file tools may touch. Nothing outside it is reachable.
+    workspace_dir: Path = Path("./data/workspace")
+
+    # Built console (aurix/frontend/dist). When set and present, AURIX Core serves it at "/".
+    static_dir: Path | None = None
+
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    @property
+    def is_production(self) -> bool:
+        return self.env == "production"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

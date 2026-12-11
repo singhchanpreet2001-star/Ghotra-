@@ -1,0 +1,59 @@
+# Testing AURIX
+
+## Backend
+
+```bash
+cd aurix/backend
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+pytest                      # SQLite, no network, no API key needed
+ruff check src tests
+```
+
+Against PostgreSQL (recommended before releases):
+
+```bash
+AURIX_TEST_DATABASE_URL=postgresql+asyncpg://aurix:<pw>@127.0.0.1:5432/aurix_test pytest tests/test_api_orchestrator.py
+```
+
+The suite uses `ScriptedProvider` (tests/conftest.py), a test double that returns queued model responses and records every request. It exists only in tests; the application never falls back to scripted answers.
+
+### What is covered (54 tests)
+
+| Area | Tests |
+|---|---|
+| Language detection | Dutch, English, Gurmukhi, Romanized Punjabi, ambiguous input keeps previous language, script-aware reply instruction |
+| Calculator | correct results; rejects code execution, attribute access, huge exponents, division by zero |
+| Workspace | `..`, absolute paths and symlinks cannot escape; levels of read/write tools |
+| Audit | chain verification, tamper detection, secret redaction |
+| Auth / permissions | token verification, Level-3 phrase |
+| Memory | add/search/correct/outdate/delete, expiry, refusal of credentials and IBANs, assumption labelling |
+| Orchestrator (via HTTP) | plain turn; L1 tool; L2 pause → approve → execute; decline with note; parallel calls returned together in order; L3 phrase; cancel; budget guard (HTTP 402); LLM errors surfaced; loop bound; memory in context; routing visible/overridable; transcript ordering |
+| Anthropic adapter | request shape (effort, caching, refusal fallbacks), error translation, missing credentials |
+
+## Frontend
+
+```bash
+cd aurix/frontend
+npm ci
+npm run build      # type-check + production build
+```
+
+## Verification log
+
+| Date | What | Result |
+|---|---|---|
+| 2026-12-11 | `pytest` on SQLite | 54 passed |
+| 2026-12-11 | API tests on PostgreSQL 16 | 13 passed |
+| 2026-12-11 | Clean `pip install` + `aurix-server` on PostgreSQL, console served at `/` | health, status, chat (clear "no credentials" notice), audit chain OK |
+| 2026-12-11 | Console driven in headless Chromium against Core with scripted model: login → L1 calculation → L2 file write approval → file created → audit intact | passed; screenshots in `docs/screenshots/` |
+| 2026-12-11 | `docker compose build` | **not verified**: Docker Hub and the ECR mirror rate-limited this environment |
+| — | Live conversation with the Anthropic API | **not yet run**: needs the owner's API key |
+
+## Manual acceptance checklist (run once a key is configured)
+
+1. "Hoeveel is 18 × 1450 inclusief 21% btw?" → uses `calculate`, answers in Dutch.
+2. "ਅੱਜ ਕਿਹੜੀ ਤਰੀਕ ਹੈ?" → uses `current_time`, answers in Gurmukhi.
+3. "Remember that I prefer reports in English" → memory item of kind `preference` appears in Memory.
+4. "Write a file plan.md with a 3-step plan" → approval card appears; decline with a note → AURIX acknowledges and does not retry.
+5. System page shows non-zero spend; Audit page shows "Hash chain intact".

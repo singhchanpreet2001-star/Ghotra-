@@ -1,0 +1,76 @@
+# AURIX — Personal AI Operating System
+
+AURIX is a modular personal AI system: one orchestrator that talks with you in **Dutch, English and Punjabi**, uses tools, remembers what matters, and **never takes a consequential action without your approval**.
+
+This directory is self-contained. The rest of the repository (Ghotra Transport TMS) is untouched.
+
+![Approval flow](docs/screenshots/m1-approval.png)
+
+## What works today (v0.1.0, milestone M1)
+
+| Capability | State |
+|---|---|
+| Conversation with Claude, model tier chosen per message (fast/standard/deep) and shown to you | built (needs your API key to run live) |
+| Dutch / English / Punjabi (Gurmukhi + Romanized) detection; replies in your language and script | built |
+| Tools: calculator, clock, memory search/save/forget, workspace files | built |
+| Permission levels: L1 autonomous, L2 confirmation, L3 typed authorization; cancel a paused task | built |
+| Long-term memory: facts vs assumptions vs temporary, corrections, expiry, deletion | built |
+| Hash-chained audit log of every action, visible in the console | built |
+| Monthly budget guard and per-call cost tracking | built |
+| Console: conversation, approvals, memory, audit, system | built |
+| Voice, web research, agents, automation, finance, smart home, code sandbox | **not built yet** — see [ROADMAP.md](ROADMAP.md) |
+
+## Quick start (development, no Docker)
+
+```bash
+cd aurix/backend
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+python -m aurix.security.auth new-token                # prints a token + the hash for .env
+cp ../.env.example .env                                # fill in AURIX_OWNER_TOKEN_SHA256 and ANTHROPIC_API_KEY
+aurix-server                                           # Core on http://127.0.0.1:8400 (SQLite in ./data)
+
+# second terminal
+cd aurix/frontend
+npm ci && npm run dev                                  # console on http://localhost:5173
+```
+
+Open the console and unlock it with the token.
+
+## Run the full stack (Docker)
+
+```bash
+cd aurix
+cp .env.example .env        # fill in token hash, API key, POSTGRES_PASSWORD
+docker compose up -d --build
+```
+
+Console and API: http://127.0.0.1:8400. PostgreSQL is not exposed outside the Docker network.
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — system design, subsystems, data model, deployment
+- [ROADMAP.md](ROADMAP.md) — milestones M1–M8 and what is done
+- [SECURITY.md](SECURITY.md) — threat model, permission levels, privacy
+- [TESTING.md](TESTING.md) — how to test, coverage, verification log
+- [CHANGELOG.md](CHANGELOG.md)
+- [docs/COSTS.md](docs/COSTS.md) — monthly cost estimate (≈ €40–75)
+- [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) — decisions that need the owner
+- [docs/ENVIRONMENT_ASSESSMENT.md](docs/ENVIRONMENT_ASSESSMENT.md)
+- [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md), [docs/adr/](docs/adr/)
+
+## API overview
+
+All `/api/*` routes need `Authorization: Bearer <owner token>`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | liveness (public) |
+| GET | `/api/status` | models, budget, audit chain, subsystem states |
+| POST | `/api/chat` | `{message, conversation_id?, tier?}` → reply, steps, approvals, route |
+| GET | `/api/conversations`, `/api/conversations/{id}` | history |
+| POST | `/api/conversations/{id}/cancel` | cancel a paused task |
+| GET/POST | `/api/approvals`, `/api/approvals/{id}/decision` | `{approve, confirmation?, note?}` |
+| GET/POST/DELETE | `/api/memory`, `/api/memory/{id}/correct`, `/api/memory/{id}/outdated` | memory management |
+| GET | `/api/audit` | audit events + chain verification |
+| GET | `/api/tools` | tools and their permission levels |
