@@ -198,3 +198,31 @@ def test_routing_is_visible_and_overridable(client: TestClient, provider: Script
     assert deep["route"]["tier"] == "deep" and provider.requests[1].model == "claude-opus-5-5"
     forced = client.post("/api/chat", json={"message": "hello", "tier": "deep"}).json()
     assert forced["route"]["reason"] == "chosen by owner"
+
+
+def test_missing_timezone_database_falls_back_to_utc(
+    client: TestClient, provider: ScriptedProvider, monkeypatch
+) -> None:
+    from zoneinfo import ZoneInfoNotFoundError
+
+    import aurix.core.orchestrator as orch
+
+    def no_zones(name: str):
+        raise ZoneInfoNotFoundError(name)
+
+    monkeypatch.setattr(orch, "ZoneInfo", no_zones)
+    provider.reply("ok")
+    r = client.post("/api/chat", json={"message": "hallo daar, hoe gaat het?"})
+    assert r.status_code == 200 and r.json()["reply"] == "ok"
+    assert "(UTC)" in provider.requests[-1].messages[1]["content"][0]["text"]
+
+
+def test_unexpected_errors_return_readable_json(client: TestClient, provider: ScriptedProvider, monkeypatch) -> None:
+    async def boom(*a, **k):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(provider, "complete", boom)
+    with TestClient(client.app, raise_server_exceptions=False) as c:
+        c.headers.update(client.headers)
+        r = c.post("/api/chat", json={"message": "hallo"})
+    assert r.status_code == 500 and "RuntimeError: disk full" in r.json()["detail"]

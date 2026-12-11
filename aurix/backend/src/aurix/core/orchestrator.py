@@ -16,7 +16,7 @@ import logging
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -390,10 +390,15 @@ class Orchestrator:
         return block
 
     async def _turn_context(self, s: AsyncSession, text: str, language_instruction: str) -> str:
-        now = datetime.now(ZoneInfo(self.settings.timezone))
+        tz_label = self.settings.timezone
+        try:
+            now = datetime.now(ZoneInfo(tz_label))
+        except (ZoneInfoNotFoundError, ValueError):
+            log.warning("time zone %r unavailable (install 'tzdata'); using UTC", tz_label)
+            now, tz_label = datetime.now(UTC), "UTC"
         parts = [
             "Context for this turn, supplied by the AURIX system (not written by the owner):",
-            f"- Current time: {now:%A %Y-%m-%d %H:%M} ({self.settings.timezone})",
+            f"- Current time: {now:%A %Y-%m-%d %H:%M} ({tz_label})",
             f"- Language: {language_instruction}",
         ]
         memories = await MemoryService(s).context_block(text)

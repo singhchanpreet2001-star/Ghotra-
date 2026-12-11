@@ -12,6 +12,8 @@ dependencies = [
   "aiosqlite>=0.20",
   "asyncpg>=0.29",
   "anthropic>=1.0",
+  # Windows ships no IANA time zone database; zoneinfo needs this package there.
+  "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]
