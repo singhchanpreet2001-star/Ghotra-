@@ -64,3 +64,15 @@ def test_settings_read_env_with_bom(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("AURIX_OWNER_TOKEN_SHA256", raising=False)
     assert Settings().owner_token_sha256 == "abc"
+
+
+def test_save_digest_replaces_only_that_line(tmp_path) -> None:
+    from aurix.security.auth import save_digest
+
+    env = tmp_path / ".env"
+    env.write_bytes("﻿AURIX_OWNER_TOKEN_SHA256=old\nANTHROPIC_API_KEY=sk-ant-keep\n".encode())
+    save_digest(env, "new")
+    assert env.read_text() == "AURIX_OWNER_TOKEN_SHA256=new\nANTHROPIC_API_KEY=sk-ant-keep\n"
+    missing = tmp_path / "other.env"
+    save_digest(missing, "abc")
+    assert missing.read_text() == "AURIX_OWNER_TOKEN_SHA256=abc\n"

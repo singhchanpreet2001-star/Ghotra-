@@ -92,15 +92,38 @@ def check_setup() -> int:
     return 1
 
 
+def save_digest(env_path: Path, digest: str) -> None:
+    """Write AURIX_OWNER_TOKEN_SHA256 into .env, replacing an existing line and keeping everything else."""
+    lines = env_path.read_text(encoding="utf-8-sig").splitlines() if env_path.exists() else []
+    line = f"AURIX_OWNER_TOKEN_SHA256={digest}"
+    for i, current in enumerate(lines):
+        if current.strip().startswith("AURIX_OWNER_TOKEN_SHA256="):
+            lines[i] = line
+            break
+    else:
+        lines.insert(0, line)
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def _cli() -> None:
     if len(sys.argv) >= 2 and sys.argv[1] == "check":
         sys.exit(check_setup())
     if len(sys.argv) >= 2 and sys.argv[1] == "new-token":
         token = secrets.token_urlsafe(32)
+        if "--save" in sys.argv[2:]:
+            save_digest(Path(".env"), hash_token(token))
+            print(f"De hash is opgeslagen in {Path('.env').resolve()}.")
+            print("Je nieuwe owner token (hiermee log je in; bewaar het nu, het wordt niet nog eens getoond):")
+            print()
+            print("    " + token)
+            print()
+            print("Start AURIX daarna (opnieuw) met: aurix-server")
+            return
         print("Owner token (give to your client; shown once):", token)
         print("Put this in .env:  AURIX_OWNER_TOKEN_SHA256=" + hash_token(token))
+        print("Or run 'python -m aurix.security.auth new-token --save' to write it into .env for you.")
     else:
-        print("usage: python -m aurix.security.auth new-token | check")
+        print("usage: python -m aurix.security.auth new-token [--save] | check")
 
 
 if __name__ == "__main__":

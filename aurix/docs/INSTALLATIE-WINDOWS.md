@@ -166,6 +166,7 @@ npm run build
 | `running scripts is disabled` | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` opnieuw uitvoeren |
 | `aurix-server` is not recognized | Eerst `.\.venv\Scripts\Activate.ps1` uitvoeren |
 | Console zegt "Owner token not configured" | `.env` staat niet in `aurix\backend` of heet `.env.txt` (zie stap 6) |
+| Je weet niet meer welk token het is | `python -m aurix.security.auth new-token --save` in `aurix\backend`: maakt een nieuw token en zet de hash zelf in `.env`. Controleren kan met `python -m aurix.security.auth check` |
 | "That token was not accepted" | Je hebt de hash ingevuld in plaats van het token, of andersom. Bij het inloggen hoort het **token**, in `.env` de **hash** |
 | "No Anthropic credentials are configured" | `ANTHROPIC_API_KEY` ontbreekt of staat verkeerd in `.env`; daarna AURIX herstarten |
 | "The Anthropic API key was rejected" | Sleutel verkeerd gekopieerd, of geen tegoed op je Anthropic-account |
