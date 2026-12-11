@@ -18,7 +18,7 @@ AURIX_TEST_DATABASE_URL=postgresql+asyncpg://aurix:<pw>@127.0.0.1:5432/aurix_tes
 
 The suite uses `ScriptedProvider` (tests/conftest.py), a test double that returns queued model responses and records every request. It exists only in tests; the application never falls back to scripted answers.
 
-### What is covered (54 tests)
+### What is covered (59 tests)
 
 | Area | Tests |
 |---|---|
@@ -43,12 +43,12 @@ npm run build      # type-check + production build
 
 | Date | What | Result |
 |---|---|---|
-| 2026-12-11 | `pytest` on SQLite | 54 passed |
+| 2026-12-11 | `pytest` on SQLite | 59 passed |
 | 2026-12-11 | API tests on PostgreSQL 16 | 13 passed |
 | 2026-12-11 | Clean `pip install` + `aurix-server` on PostgreSQL, console served at `/` | health, status, chat (clear "no credentials" notice), audit chain OK |
 | 2026-12-11 | Console driven in headless Chromium against Core with scripted model: login → L1 calculation → L2 file write approval → file created → audit intact | passed; screenshots in `docs/screenshots/` |
 | 2026-12-11 | `docker compose build` | **not verified**: Docker Hub and the ECR mirror rate-limited this environment |
-| — | Live conversation with the Anthropic API | **not yet run**: needs the owner's API key |
+| 2026-12-11 | Owner's Windows laptop (Python 3.12, Node 26): install per docs/INSTALLATIE-WINDOWS.md, login, live chat with the Anthropic API | works after two fixes found here: chat crashed without a time zone database (added `tzdata`), and token/hash mix-ups (added `check` and `new-token --save`) |
 
 ## Manual acceptance checklist (run once a key is configured)
 

@@ -5,7 +5,7 @@ Each milestone ends with an integrated, tested system and updated docs. Nothing 
 ## M0 – Architecture & foundation ✅ (2026-12-11)
 Specification analysis, environment assessment, architecture, technology choices, cost model, security model, repository structure, coding standards.
 
-## M1 – Core foundation ✅ code complete; ⏳ needs live API verification
+## M1 – Core foundation ✅ (live on the owner's laptop 2026-12-11)
 **Goal:** one honest, secure conversation loop you can actually use.
 - [x] FastAPI Core with owner-token auth
 - [x] Orchestrator with tool loop, parallel tool calls, bounded iterations
@@ -18,7 +18,7 @@ Specification analysis, environment assessment, architecture, technology choices
 - [x] Tools: calculator, clock, memory (search/save/forget), sandboxed workspace files
 - [x] Console: conversation, inline approvals, approvals, memory browser, audit, system status
 - [x] PostgreSQL and SQLite both tested; Docker Compose stack
-- [ ] **Run with a real Anthropic API key** (needs the owner's key) and record results in TESTING.md
+- [x] Run with a real Anthropic API key on the owner's Windows laptop
 - [ ] Docker image build verified (blocked here by registry rate limits; verify on the laptop)
 
 ## M2 – World intelligence & semantic memory
