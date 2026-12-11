@@ -30,10 +30,11 @@ Part 1 ✅ (0.2.0, 2026-12-11, verified with a scripted model; first live run on
 - [x] Document upload (PDF, DOCX, XLSX, text) into `workspace/documents`, read as untrusted content
 - [x] Additive schema upgrade at startup (adds new columns to an existing database)
 
-Part 2 (next):
-- pgvector embeddings with a local multilingual embedding model; hybrid retrieval
-- Conversation summaries into project memory
-- Alembic migrations; nightly backup script
+Part 2 ✅ (0.3.0, 2026-12-11, verified here with the real embedding model):
+- [x] Semantic memory: local multilingual embedding model (potion-multilingual-128M via fastembed), hybrid keyword + meaning ranking, keyword fallback, automatic re-indexing (ADR 0005). Vectors in JSON instead of pgvector: enough at personal scale.
+- [x] Automatic backups (database + workspace, every 24 h, newest 7 kept), "Back up now" in the console, restore command with a safety backup first
+- [x] Schema upgrades: the additive upgrader covers every change so far. Alembic will be introduced with the first change it cannot handle (rename, type change).
+- Moved to M4: automatic conversation summaries into project memory (fits the agents/task work; costs a model call per summary).
 - **Exit test:** the "home energy management" research example produces a cited report.
 
 ## M3 – Voice

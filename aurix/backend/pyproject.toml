@@ -1,6 +1,6 @@
 [project]
 name = "aurix"
-version = "0.2.0"
+version = "0.3.0"
 description = "AURIX personal AI operating system: core backend"
 requires-python = ">=3.11"
 dependencies = [
@@ -24,6 +24,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27", "ruff>=0.5"]
+# Semantic memory: local multilingual embedding model (downloads ~0.5 GB on first start).
+semantic = ["fastembed>=0.7"]
 
 [project.scripts]
 aurix-server = "aurix.main:run"

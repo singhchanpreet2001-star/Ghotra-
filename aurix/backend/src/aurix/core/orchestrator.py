@@ -27,6 +27,7 @@ from aurix.language.detect import detect_language, reply_instruction
 from aurix.llm.base import EventSink, LLMError, LLMProvider, LLMRequest
 from aurix.llm.costs import record_usage, spent_this_month_usd
 from aurix.llm.router import Route, choose_route
+from aurix.memory.embeddings import EmbeddingService
 from aurix.memory.service import MemoryService
 from aurix.security import audit
 from aurix.security.permissions import PermissionLevel, check_authorization, requires_approval
@@ -122,12 +123,23 @@ def approval_to_dict(a: ApprovalRequest) -> dict[str, Any]:
 
 
 class Orchestrator:
-    def __init__(self, db: Database, provider: LLMProvider, tools: ToolRegistry, settings: Settings) -> None:
+    def __init__(
+        self,
+        db: Database,
+        provider: LLMProvider,
+        tools: ToolRegistry,
+        settings: Settings,
+        embeddings: EmbeddingService | None = None,
+    ) -> None:
         self.db = db
         self.provider = provider
         self.tools = tools
         self.settings = settings
+        self.embeddings = embeddings
         self._locks: dict[str, asyncio.Lock] = {}
+
+    def memory(self, s: AsyncSession) -> MemoryService:
+        return MemoryService(s, self.embeddings, self.settings.memory_min_similarity)
 
     def _lock(self, conversation_id: str) -> asyncio.Lock:
         return self._locks.setdefault(conversation_id, asyncio.Lock())
@@ -434,7 +446,7 @@ class Orchestrator:
     ) -> dict[str, Any]:
         tool = self.tools.get(name)
         async with self.db.sessionmaker() as ts:
-            ctx = ToolContext(conversation_id, services={"memory": MemoryService(ts)})
+            ctx = ToolContext(conversation_id, services={"memory": self.memory(ts)})
             try:
                 output = await tool.handler(tool_input, ctx)
                 status, block = "done", {"type": "tool_result", "tool_use_id": tool_use_id, "content": output}
@@ -468,7 +480,7 @@ class Orchestrator:
             f"- Current time: {now:%A %Y-%m-%d %H:%M} ({tz_label})",
             f"- Language: {language_instruction}",
         ]
-        memories = await MemoryService(s).context_block(text)
+        memories = await self.memory(s).context_block(text)
         if memories:
             parts.append("- Relevant memory (kinds show how far to trust each item):\n" + memories)
         return "\n".join(parts)

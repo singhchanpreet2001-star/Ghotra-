@@ -1,7 +1,8 @@
 """Database models and session management (SQLAlchemy 2, async).
 
 PostgreSQL is the production target; SQLite is supported for development and the test suite.
-Only portable column types are used so both work. pgvector columns arrive with milestone M2 part 2.
+Only portable column types are used so both work.
+Embeddings are stored as JSON arrays (see docs/adr/0005-semantic-memory.md).
 """
 
 from __future__ import annotations
@@ -78,6 +79,9 @@ class MemoryItem(Base):
     supersedes_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    # Semantic search (0.3.0): normalized vector from the local embedding model, and which model made it.
+    embedding: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
+    embedding_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
 
 class ApprovalRequest(Base):

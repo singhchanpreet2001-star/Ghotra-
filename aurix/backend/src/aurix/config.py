@@ -59,6 +59,20 @@ class Settings(BaseSettings):
     openalex_mailto: str = ""
     max_upload_mb: int = 25
 
+    # Semantic memory (M2 part 2). Local embedding model; downloaded once (~0.5 GB) into embedding_cache_dir.
+    # Needs: pip install -e ".[semantic]". Without it, memory search uses keywords only.
+    semantic_memory: bool = True
+    embedding_model: str = "minishlab/potion-multilingual-128M"
+    embedding_cache_dir: Path = Path("./data/models")
+    memory_min_similarity: float = 0.25
+
+    # Backups (M2 part 2). Automatic copy of the database and workspace; keep the newest `backup_keep`.
+    # Point backup_dir at another disk or a synced folder to survive a broken laptop.
+    backup_enabled: bool = True
+    backup_dir: Path = Path("./data/backups")
+    backup_interval_hours: float = 24.0
+    backup_keep: int = 7
+
     # Sandboxed file workspace that file tools may touch. Nothing outside it is reachable.
     workspace_dir: Path = Path("./data/workspace")
 

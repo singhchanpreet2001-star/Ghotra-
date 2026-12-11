@@ -130,6 +130,22 @@ export interface SystemStatus {
   approvals_pending: number;
   audit: ChainStatus;
   subsystems: Record<string, string>;
+  semantic_memory: { state: "off" | "loading" | "ready" | "unavailable"; model: string; detail: string };
+  backups: BackupStatus;
+}
+
+export interface BackupStatus {
+  enabled: boolean;
+  directory: string;
+  last_at: string | null;
+  last_error: string | null;
+  running: boolean;
+}
+
+export interface BackupList extends BackupStatus {
+  interval_hours: number;
+  keep: number;
+  backups: { name: string; bytes: number; created_at: string }[];
 }
 
 export interface ToolInfo {
@@ -253,5 +269,7 @@ export const api = {
   correctMemory: (id: string, content: string) => call<MemoryItem>("POST", `/api/memory/${id}/correct`, { content }),
   outdateMemory: (id: string) => call<MemoryItem>("POST", `/api/memory/${id}/outdated`),
   deleteMemory: (id: string) => call<unknown>("DELETE", `/api/memory/${id}`),
+  backups: () => call<BackupList>("GET", "/api/backups"),
+  backupNow: () => call<{ name: string; bytes: number }>("POST", "/api/backups"),
   audit: () => call<{ chain: ChainStatus; events: AuditEvent[] }>("GET", "/api/audit"),
 };

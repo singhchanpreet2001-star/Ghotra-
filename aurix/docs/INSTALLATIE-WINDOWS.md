@@ -41,7 +41,7 @@ cd $HOME\Documents\Ghotra-\aurix\backend
 python -m venv .venv
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 .\.venv\Scripts\Activate.ps1
-pip install -e .
+pip install -e ".[semantic]"
 ```
 
 - Bij `Set-ExecutionPolicy` vraagt Windows misschien om bevestiging: typ `J` (of `Y`) en druk op Enter.
@@ -152,13 +152,30 @@ cd $HOME\Documents\Ghotra-
 git pull
 cd aurix\backend
 .\.venv\Scripts\Activate.ps1
-pip install -e .
+pip install -e ".[semantic]"
 cd ..\frontend
 npm ci
 npm run build
 ```
 
 Start daarna AURIX opnieuw (`cd ..\backend` en `aurix-server`). Je gesprekken en geheugen blijven bewaard: bij het starten voegt AURIX zelf nieuwe kolommen toe aan de database als een nieuwe versie die nodig heeft.
+
+## Back-ups
+
+AURIX maakt elke 24 uur zelf een back-up van al je gegevens (gesprekken, geheugen, documenten, rapporten) in `aurix\backend\data\backups`. De 7 nieuwste blijven bewaard. Op de pagina **System** zie je ze, en met **Back up now** maak je er meteen een.
+
+Een back-up terugzetten:
+
+1. Stop AURIX met **Ctrl + C**.
+2. In de map `aurix\backend` (met `.venv` actief):
+   ```powershell
+   python -m aurix.backup list
+   python -m aurix.backup restore aurix-backup-JJJJMMDD-UUMMSS.zip --yes
+   ```
+   (vervang de naam door een naam uit de lijst). AURIX bewaart eerst de huidige toestand als extra back-up.
+3. Start AURIX opnieuw met `aurix-server`.
+
+Tip: zet de back-ups ook op een USB-stick of een andere schijf, dan overleven ze een kapotte laptop. Zet in `.env` bijvoorbeeld `AURIX_BACKUP_DIR=D:\AURIX-backups`. Een OneDrive-map kan ook, maar dan staan al je gegevens ook bij Microsoft.
 
 ## Problemen
 

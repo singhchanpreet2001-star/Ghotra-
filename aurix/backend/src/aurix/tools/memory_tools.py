@@ -51,7 +51,8 @@ async def _forget(args: dict[str, Any], ctx: ToolContext) -> str:
 memory_tools = [
     Tool(
         "memory_search",
-        "Search AURIX's long-term memory about the owner, their projects and decisions.",
+        "Search AURIX's long-term memory about the owner, their projects and decisions. Matches by meaning "
+        "(any of Dutch, English, Punjabi) when semantic search is ready, otherwise by keywords.",
         {
             "type": "object",
             "properties": {"query": {"type": "string"}},

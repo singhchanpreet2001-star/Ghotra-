@@ -181,3 +181,4 @@ td.detail { color: var(--muted); font-family: ui-monospace, monospace; font-size
 .sources li:not(.cited) a { opacity: 0.75; }
 .sources a { color: var(--accent, #4fb3d9); overflow-wrap: anywhere; }
 .composer-row .attach { font-size: 1.1em; padding: 0 10px; }
+ul.plain { list-style: none; padding: 0; margin: 8px 0; } ul.plain li { margin: 3px 0; }

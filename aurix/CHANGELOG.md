@@ -2,6 +2,19 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.3.0] – 2026-12-11 — Milestone M2, part 2: semantic memory and backups
+
+### Added
+- Semantic memory search: a local multilingual embedding model (`minishlab/potion-multilingual-128M`, via `fastembed`) finds memories by meaning across Dutch, English and Punjabi (Gurmukhi and Romanized). Hybrid ranking with keywords; keyword-only fallback while the model loads or when it is not installed. Optional install: `pip install -e ".[semantic]"`. See ADR 0005.
+- Existing memories are indexed automatically when the model is ready; memories saved or corrected later are indexed immediately.
+- Automatic backups: a zip with a consistent database snapshot (or `pg_dump` for PostgreSQL) and all workspace files, every 24 hours, newest 7 kept. `GET/POST /api/backups`, a Backups card with "Back up now" on the System page, `backup.created`/`backup.failed` audit events.
+- `python -m aurix.backup list|create|restore <file> --yes`; restore first saves the current state.
+- Status page shows the memory mode (semantic or keyword) and the last backup.
+- Settings: `AURIX_SEMANTIC_MEMORY`, `AURIX_EMBEDDING_MODEL`, `AURIX_EMBEDDING_CACHE_DIR`, `AURIX_MEMORY_MIN_SIMILARITY`, `AURIX_BACKUP_ENABLED`, `AURIX_BACKUP_DIR`, `AURIX_BACKUP_INTERVAL_HOURS`, `AURIX_BACKUP_KEEP`.
+
+### Changed
+- Database upgrade at startup adds `memory_items.embedding` and `memory_items.embedding_model`.
+
 ## [0.2.0] – 2026-12-11 — Milestone M2, part 1: world intelligence
 
 ### Added

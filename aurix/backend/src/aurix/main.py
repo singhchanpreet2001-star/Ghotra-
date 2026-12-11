@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -12,11 +13,15 @@ from fastapi.staticfiles import StaticFiles
 
 from aurix import __version__
 from aurix.api.routes import router
+from aurix.backup import BackupScheduler
 from aurix.config import Settings, get_settings
 from aurix.core.orchestrator import Orchestrator
 from aurix.db import Database
 from aurix.llm.anthropic_provider import AnthropicProvider
 from aurix.llm.base import LLMProvider
+from aurix.memory.embeddings import EmbeddingService
+from aurix.memory.service import MemoryService
+from aurix.security import audit
 from aurix.tools.base import ToolRegistry
 from aurix.tools.calculator import calculator_tool
 from aurix.tools.clock import make_clock_tool
@@ -42,7 +47,10 @@ def build_registry(settings: Settings) -> ToolRegistry:
 
 
 def create_app(
-    settings: Settings | None = None, provider: LLMProvider | None = None, registry: ToolRegistry | None = None
+    settings: Settings | None = None,
+    provider: LLMProvider | None = None,
+    registry: ToolRegistry | None = None,
+    embeddings: EmbeddingService | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -59,8 +67,32 @@ def create_app(
         app.state.db = db
         app.state.provider = prov
         app.state.tools = registry or build_registry(settings)
-        app.state.orchestrator = Orchestrator(db, prov, app.state.tools, settings)
+        emb = embeddings or EmbeddingService(
+            settings.embedding_model, settings.embedding_cache_dir, enabled=settings.semantic_memory
+        )
+        app.state.embeddings = emb
+        app.state.orchestrator = Orchestrator(db, prov, app.state.tools, settings, emb)
+
+        async def audit_event(action: str, detail: dict) -> None:
+            async with db.sessionmaker() as s:
+                await audit.record(s, "aurix", action, None, detail)
+
+        async def prepare_semantic_memory() -> None:
+            await emb.wait_ready()
+            if emb.ready:
+                async with db.sessionmaker() as s:
+                    n = await MemoryService(s, emb).backfill()
+                if n:
+                    logging.getLogger("aurix").info("semantic memory: indexed %d memories", n)
+
+        emb.start()
+        background = asyncio.create_task(prepare_semantic_memory())
+        backups = BackupScheduler(settings, audit_event)
+        app.state.backups = backups
+        backups.start()
         yield
+        background.cancel()
+        await backups.stop()
         await db.dispose()
 
     app = FastAPI(title="AURIX Core", version=__version__, lifespan=lifespan)

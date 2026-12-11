@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from aurix import __version__
+from aurix.backup import list_backups
 from aurix.core.orchestrator import (
     BudgetExceeded,
     ConversationBusy,
@@ -27,7 +28,7 @@ from aurix.core.orchestrator import (
 from aurix.db import ApprovalRequest, AuditEvent, Conversation, Message
 from aurix.documents.extract import SUPPORTED, ExtractionError, extract_text
 from aurix.llm.costs import spent_this_month_usd
-from aurix.memory.service import KINDS, MemoryService, to_dict
+from aurix.memory.service import KINDS, to_dict
 from aurix.security import audit
 from aurix.security.auth import require_owner
 
@@ -80,10 +81,12 @@ async def status(request: Request) -> dict[str, Any]:
             "spent_eur": round(spent_usd * st.settings.usd_to_eur, 4),
         },
         "approvals_pending": pending,
+        "semantic_memory": st.embeddings.status(),
+        "backups": vars(st.backups.status),
         "audit": chain,
         "subsystems": {
             "core": "active",
-            "memory": "active (keyword search)",
+            "memory": _memory_status(st.embeddings),
             "security": "active",
             "voice": "not built (milestone M3)",
             "world": "active (web search and fetch, scholarly search, documents, reports)"
@@ -93,6 +96,15 @@ async def status(request: Request) -> dict[str, Any]:
             "smart_home": "not built (milestone M6)",
         },
     }
+
+
+def _memory_status(emb: Any) -> str:
+    state = emb.state if emb else "off"
+    return {
+        "ready": f"active (semantic + keyword search, {emb.model_name if emb else ''})",
+        "loading": "active (keyword search; semantic model loading or downloading)",
+        "off": "active (keyword search; semantic search switched off in settings)",
+    }.get(state, f"active (keyword search; semantic search unavailable: {emb.detail if emb else ''})")
 
 
 @owner.get("/tools")
@@ -348,7 +360,7 @@ async def memory_list(
     request: Request, include_outdated: bool = False, q: str | None = None, kind: str | None = None
 ) -> list[dict[str, Any]]:
     async with request.app.state.db.sessionmaker() as s:
-        svc = MemoryService(s)
+        svc = request.app.state.orchestrator.memory(s)
         items = await svc.search(q, 50) if q else await svc.list(include_outdated=include_outdated, kind=kind)
         return [to_dict(i) for i in items]
 
@@ -358,7 +370,7 @@ async def memory_add(body: MemoryIn, request: Request) -> dict[str, Any]:
     expires = datetime.now(UTC) + timedelta(hours=body.valid_hours) if body.valid_hours else None
     async with request.app.state.db.sessionmaker() as s:
         try:
-            item = await MemoryService(s).add(
+            item = await request.app.state.orchestrator.memory(s).add(
                 body.kind, body.content, source="owner", confidence=body.confidence, tags=body.tags, expires_at=expires
             )
         except ValueError as e:
@@ -371,7 +383,7 @@ async def memory_add(body: MemoryIn, request: Request) -> dict[str, Any]:
 async def memory_correct(mid: str, body: MemoryCorrectIn, request: Request) -> dict[str, Any]:
     async with request.app.state.db.sessionmaker() as s:
         try:
-            item = await MemoryService(s).correct(mid, body.content)
+            item = await request.app.state.orchestrator.memory(s).correct(mid, body.content)
         except KeyError as e:
             raise HTTPException(404, "memory not found") from e
         await audit.record(s, "owner", "memory.corrected", mid, {"new": item.id})
@@ -382,7 +394,7 @@ async def memory_correct(mid: str, body: MemoryCorrectIn, request: Request) -> d
 async def memory_outdated(mid: str, request: Request) -> dict[str, Any]:
     async with request.app.state.db.sessionmaker() as s:
         try:
-            item = await MemoryService(s).mark_outdated(mid)
+            item = await request.app.state.orchestrator.memory(s).mark_outdated(mid)
         except KeyError as e:
             raise HTTPException(404, "memory not found") from e
         await audit.record(s, "owner", "memory.outdated", mid, {})
@@ -392,7 +404,7 @@ async def memory_outdated(mid: str, request: Request) -> dict[str, Any]:
 @owner.delete("/memory/{mid}")
 async def memory_delete(mid: str, request: Request) -> dict[str, Any]:
     async with request.app.state.db.sessionmaker() as s:
-        if not await MemoryService(s).delete(mid):
+        if not await request.app.state.orchestrator.memory(s).delete(mid):
             raise HTTPException(404, "memory not found")
         await audit.record(s, "owner", "memory.deleted", mid, {})
     return {"deleted": mid}
@@ -443,6 +455,37 @@ async def list_documents(request: Request) -> list[dict[str, Any]]:
     if not folder.is_dir():
         return []
     return [{"path": f"documents/{p.name}", "bytes": p.stat().st_size} for p in sorted(folder.iterdir()) if p.is_file()]
+
+
+# ------------------------------------------------------------------ backups
+
+
+@owner.get("/backups")
+async def backups(request: Request) -> dict[str, Any]:
+    st = request.app.state
+    files = list_backups(st.settings.backup_dir)
+    return {
+        **vars(st.backups.status),
+        "interval_hours": st.settings.backup_interval_hours,
+        "keep": st.settings.backup_keep,
+        "backups": [
+            {
+                "name": p.name,
+                "bytes": p.stat().st_size,
+                "created_at": datetime.fromtimestamp(p.stat().st_mtime, UTC).isoformat(),
+            }
+            for p in files
+        ],
+    }
+
+
+@owner.post("/backups")
+async def backup_now(request: Request) -> dict[str, Any]:
+    try:
+        path = await request.app.state.backups.run_now()
+    except Exception as e:
+        raise HTTPException(500, f"Backup failed: {e}") from e
+    return {"name": path.name, "bytes": path.stat().st_size}
 
 
 # ------------------------------------------------------------------ audit

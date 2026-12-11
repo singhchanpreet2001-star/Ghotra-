@@ -39,6 +39,12 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 * Source links in the console are shown only for http/https URLs and open with `rel="noopener noreferrer"`.
 * Uploading a document sends its text to the model provider when AURIX reads it; do not upload documents you may not share with Anthropic.
 
+## Memory indexing and backups (M2 part 2)
+
+* Memory embeddings are computed locally; memory content is not sent anywhere for indexing. The model is downloaded once from Hugging Face.
+* Backups contain the whole database and workspace in plain (unencrypted) zip files. Keep the backup folder private. Placing it in a synced cloud folder copies all AURIX data to that provider. Encrypted backups are planned with M5.
+* Restore only from the command line while AURIX is stopped; archives are checked for path traversal, and the current state is backed up first.
+
 ## Known limitations (M1)
 
 * Single owner, single static bearer token. The console keeps it in `localStorage`; an XSS bug in the console would expose it. Mitigation now: no third-party scripts, no HTML rendering of model output (plain text only), localhost binding. Planned: passkeys + HttpOnly session cookies (M5).

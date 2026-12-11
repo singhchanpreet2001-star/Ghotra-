@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type Approval, type AuditEvent, type ChainStatus, type MemoryItem, type SystemStatus, type ToolInfo } from "../api";
+import { api, type Approval, type AuditEvent, type BackupList, type ChainStatus, type MemoryItem, type SystemStatus, type ToolInfo } from "../api";
 import { ApprovalCard } from "./ApprovalCard";
 
 const fmt = (s: string | null) => (s ? new Date(s.endsWith("Z") || s.includes("+") ? s : s + "Z").toLocaleString() : "");
@@ -179,6 +179,7 @@ export function System({ status }: { status: SystemStatus | null }) {
           ))}
         </div>
       </div>
+      <Backups />
       <h2>Tools available to AURIX</h2>
       <table>
         <thead><tr><th>Tool</th><th>Level</th><th>Description</th></tr></thead>
@@ -194,5 +195,55 @@ export function System({ status }: { status: SystemStatus | null }) {
       </table>
       <p className="muted small">AURIX Core {status.version} · {status.env}</p>
     </div>
+  );
+}
+
+function Backups() {
+  const [data, setData] = useState<BackupList | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => api.backups().then(setData).catch((e) => setError((e as Error).message));
+  useEffect(() => { load(); }, []);
+
+  async function now() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.backupNow();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      load();
+    }
+  }
+
+  if (!data) return null;
+  return (
+    <>
+      <h2>Backups</h2>
+      <div className="card">
+        <p className={data.enabled ? "ok" : "warn"}>
+          {data.enabled
+            ? `Automatic: every ${data.interval_hours} h, newest ${data.keep} kept`
+            : "Automatic backups are switched off (AURIX_BACKUP_ENABLED)"}
+        </p>
+        <p className="muted small">Folder: {data.directory}</p>
+        {data.last_error && <p className="error">Last backup failed: {data.last_error}</p>}
+        <ul className="plain">
+          {data.backups.map((b) => (
+            <li key={b.name}>
+              <code>{b.name}</code> <span className="muted">{b.bytes < 1e6 ? `${Math.ceil(b.bytes / 1e3)} KB` : `${(b.bytes / 1e6).toFixed(1)} MB`}</span>
+            </li>
+          ))}
+          {data.backups.length === 0 && <li className="muted">No backups yet.</li>}
+        </ul>
+        <button className="primary" disabled={busy} onClick={now}>{busy ? "Backing up…" : "Back up now"}</button>
+        {error && <p className="error">{error}</p>}
+        <p className="muted small">
+          Restore: stop AURIX, then run <code>python -m aurix.backup restore &lt;file&gt; --yes</code> in the backend folder.
+        </p>
+      </div>
+    </>
   );
 }

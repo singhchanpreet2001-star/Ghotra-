@@ -12,7 +12,8 @@ Every memory item has a kind that says how much to trust it:
 Items are never silently overwritten: a correction creates a new item and marks the old one
 `outdated` (kept for history until the owner deletes it). Deletion is permanent.
 
-Retrieval in M1 is keyword-based. Semantic (embedding) search with pgvector is milestone M2.
+Retrieval is hybrid: keyword matches plus, when the local embedding model is ready, semantic similarity
+(so "wanneer is mama jarig" finds "mother's birthday is 14 March"). Without the model it is keyword-only.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from aurix.db import MemoryItem
+from aurix.memory.embeddings import EmbeddingService, cosine
 
 KINDS = ("fact", "preference", "decision", "project", "assumption", "temporary")
 # Refuse obvious credentials: secrets belong in the secret store, never in memory.
@@ -52,8 +54,39 @@ def is_live(item: MemoryItem, now: datetime | None = None) -> bool:
 
 
 class MemoryService:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(
+        self, session: AsyncSession, embeddings: EmbeddingService | None = None, min_similarity: float = 0.5
+    ) -> None:
         self.s = session
+        self.emb = embeddings
+        self.min_similarity = min_similarity
+
+    @property
+    def semantic(self) -> bool:
+        return bool(self.emb and self.emb.ready)
+
+    async def _embed_item(self, item: MemoryItem) -> None:
+        if self.semantic:
+            vectors = await self.emb.embed([item.content], "passage")  # type: ignore[union-attr]
+            if vectors:
+                item.embedding, item.embedding_model = vectors[0], self.emb.model_name  # type: ignore[union-attr]
+
+    async def backfill(self, batch: int = 32) -> int:
+        """Embed every item that has no vector from the current model. Returns how many were embedded."""
+        if not self.semantic:
+            return 0
+        model = self.emb.model_name  # type: ignore[union-attr]
+        q = select(MemoryItem).where(or_(MemoryItem.embedding_model.is_(None), MemoryItem.embedding_model != model))
+        items = list((await self.s.execute(q)).scalars().all())
+        for i in range(0, len(items), batch):
+            chunk = items[i : i + batch]
+            vectors = await self.emb.embed([it.content for it in chunk], "passage")  # type: ignore[union-attr]
+            if not vectors:
+                break
+            for it, v in zip(chunk, vectors, strict=True):
+                it.embedding, it.embedding_model = v, model
+            await self.s.commit()
+        return len(items)
 
     async def add(
         self,
@@ -84,6 +117,7 @@ class MemoryService:
             tags=tags or [],
             expires_at=expires_at,
         )
+        await self._embed_item(item)
         self.s.add(item)
         await self.s.commit()
         return item
@@ -104,6 +138,7 @@ class MemoryService:
             expires_at=old.expires_at,
             supersedes_id=old.id,
         )
+        await self._embed_item(new)
         old.status = "outdated"
         self.s.add(new)
         await self.s.commit()
@@ -134,21 +169,38 @@ class MemoryService:
         return [i for i in items if include_outdated or is_live(i)]
 
     async def search(self, query: str, limit: int = 10) -> list[MemoryItem]:
+        return [item for item, _ in await self.search_scored(query, limit)]
+
+    async def search_scored(self, query: str, limit: int = 10) -> list[tuple[MemoryItem, float]]:
+        """Hybrid search. Score = semantic similarity (0..1, when available) + 0.2 per matching keyword."""
         words = [w for w in re.findall(r"\w{3,}", query.lower())][:12]
-        if not words:
-            return []
-        q = (
-            select(MemoryItem)
-            .where(MemoryItem.status == "active")
-            .where(or_(*[MemoryItem.content.ilike(f"%{w}%") for w in words]))
-        )
-        items = [i for i in (await self.s.execute(q)).scalars().all() if is_live(i)]
+        candidates: dict[str, MemoryItem] = {}
+        if words:
+            q = (
+                select(MemoryItem)
+                .where(MemoryItem.status == "active")
+                .where(or_(*[MemoryItem.content.ilike(f"%{w}%") for w in words]))
+            )
+            candidates.update({i.id: i for i in (await self.s.execute(q)).scalars().all()})
+
+        similarity: dict[str, float] = {}
+        if self.semantic and query.strip():
+            vectors = await self.emb.embed([query], "query")  # type: ignore[union-attr]
+            if vectors:
+                model = self.emb.model_name  # type: ignore[union-attr]
+                q = select(MemoryItem).where(MemoryItem.status == "active", MemoryItem.embedding_model == model)
+                for item in (await self.s.execute(q)).scalars().all():
+                    sim = cosine(vectors[0], item.embedding or [])
+                    if sim >= self.min_similarity:
+                        similarity[item.id] = sim
+                        candidates[item.id] = item
 
         def score(i: MemoryItem) -> float:
             text = i.content.lower()
-            return sum(1 for w in words if w in text) + 0.5 * i.confidence
+            return similarity.get(i.id, 0.0) + 0.2 * sum(1 for w in words if w in text) + 0.05 * i.confidence
 
-        return sorted(items, key=score, reverse=True)[:limit]
+        live = [i for i in candidates.values() if is_live(i)]
+        return sorted(((i, round(score(i), 4)) for i in live), key=lambda x: x[1], reverse=True)[:limit]
 
     async def context_block(self, query: str, limit: int = 12) -> str:
         """Memories relevant to `query` plus all preferences, formatted for the system prompt."""
