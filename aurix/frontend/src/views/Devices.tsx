@@ -10,6 +10,17 @@ export function Devices() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pair, setPair] = useState<{ code: string; until: number } | null>(null);
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (!pair) return;
+    const t = setInterval(() => {
+      const s = Math.max(0, Math.round((pair.until - Date.now()) / 1000));
+      setLeft(s);
+      if (s === 0) setPair(null);
+    }, 500);
+    return () => clearInterval(t);
+  }, [pair]);
   const now = useNow(60_000);
   const load = useCallback(async () => {
     try {
@@ -51,7 +62,7 @@ export function Devices() {
             {v.devices.map((d) => (
               <li key={d.id}>
                 <span>
-                  {d.method === "passkey" ? "◉" : "▣"} <strong>{d.name}</strong>
+                  {d.method === "passkey" ? "◉" : d.method === "pairing" ? "📱" : "▣"} <strong>{d.name}</strong>
                   {d.current && <span className="badge info">dit toestel</span>}
                   <br />
                   <span className="muted small">
@@ -68,6 +79,30 @@ export function Devices() {
             ))}
             {v.devices.length === 0 && <li className="muted small">Nog geen toestellen (aangemeld met het eigenaarstoken zelf).</li>}
           </ul>
+          {pair ? (
+            <div className="pair-box">
+              <span className="muted small">Typ deze code op je gsm (bij “Inloggen met een koppelcode”):</span>
+              <strong className="pair-code">{pair.code.slice(0, 3)} {pair.code.slice(3)}</strong>
+              <span className="muted small">
+                Nog {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} geldig · werkt één keer
+              </span>
+              <button className="chip" onClick={() => { setPair(null); load(); }}>Klaar</button>
+            </div>
+          ) : (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                act(async () => {
+                  const r = await api.pairingCode();
+                  setPair({ code: r.code, until: Date.now() + r.valid_seconds * 1000 });
+                  setLeft(r.valid_seconds);
+                })
+              }
+            >
+              📱 Gsm koppelen
+            </button>
+          )}
           <p className="muted small">Gsm kwijt? Meld hem hier af: hij kan dan niets meer, zonder dat je token verandert.</p>
         </div>
 

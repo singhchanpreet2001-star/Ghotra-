@@ -1077,6 +1077,36 @@ async def login(body: LoginIn, request: Request) -> dict[str, Any]:
     return {"session_token": token, "device": device_to_dict(d, d.id)}
 
 
+class PairIn(BaseModel):
+    code: str = Field(min_length=6, max_length=12)
+    device_name: str = Field(default="", max_length=100)
+
+
+@router.post("/api/auth/pair")
+async def pair(body: PairIn, request: Request) -> dict[str, Any]:
+    """Sign in a new device with the 6-digit code shown on a device that is already signed in."""
+    import time
+
+    st = request.app.state
+    if _too_many_failures():
+        raise HTTPException(429, "Te veel mislukte pogingen. Wacht een minuut.")
+    if not st.devices.use_pairing_code(body.code):
+        _login_failures.append(time.monotonic())
+        async with st.db.sessionmaker() as s:
+            await audit.record(s, "unknown", "auth.failed", None, {"method": "pairing code"})
+        raise HTTPException(401, "Die koppelcode klopt niet of is verlopen. Vraag een nieuwe op de laptop.")
+    d, token = await st.devices.create(body.device_name, request.headers.get("user-agent", ""), "pairing")
+    return {"session_token": token, "device": device_to_dict(d, d.id)}
+
+
+@owner.post("/devices/pair")
+async def pairing_code(request: Request) -> dict[str, Any]:
+    code, ttl = request.app.state.devices.new_pairing_code()
+    async with request.app.state.db.sessionmaker() as s:
+        await audit.record(s, "owner", "device.pairing_code", request.state.device_id, {"valid_seconds": int(ttl)})
+    return {"code": code, "valid_seconds": int(ttl)}
+
+
 @router.get("/api/auth/passkey/available")
 async def passkey_available(request: Request) -> dict[str, Any]:
     _, rp_id = _origin(request)

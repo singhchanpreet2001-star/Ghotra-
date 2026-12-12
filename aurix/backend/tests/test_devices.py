@@ -218,3 +218,28 @@ def test_web_push_subscription_and_delivery(client: TestClient) -> None:
         time.sleep(0.02)
     assert sent and sent[0][1]["title"].endswith("Deurbel")
     assert "voordeur" in sent[0][1]["body"] and sent[0][1]["url"] == "/?open=planning"
+
+
+def test_pairing_code_signs_in_a_phone_once(client: TestClient) -> None:
+    from aurix.api import routes
+
+    routes._login_failures.clear()
+    anon = {"Authorization": ""}
+    assert client.post("/api/auth/pair", json={"code": "123456"}, headers=anon).status_code == 401  # none issued
+    code = client.post("/api/devices/pair").json()["code"]
+    assert len(code) == 6 and code.isdigit()
+    r = client.post("/api/auth/pair", json={"code": f"{code[:3]} {code[3:]}", "device_name": "iPhone"}, headers=anon)
+    assert r.status_code == 200 and r.json()["device"]["method"] == "pairing"
+    assert (
+        client.get("/api/status", headers={"Authorization": f"Bearer {r.json()['session_token']}"}).status_code == 200
+    )
+    assert client.post("/api/auth/pair", json={"code": code}, headers=anon).status_code == 401  # used once
+
+    code = client.post("/api/devices/pair").json()["code"]
+    wrong = f"{(int(code) + 1) % 1_000_000:06d}"
+    for _ in range(5):
+        assert client.post("/api/auth/pair", json={"code": wrong}, headers=anon).status_code == 401
+    assert client.post("/api/auth/pair", json={"code": code}, headers=anon).status_code == 401  # burnt after 5 tries
+    routes._login_failures.clear()
+    actions = [e["action"] for e in client.get("/api/audit").json()["events"]]
+    assert "device.pairing_code" in actions

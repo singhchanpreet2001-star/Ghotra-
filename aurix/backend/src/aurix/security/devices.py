@@ -26,6 +26,8 @@ from aurix.db import Database, Device, Passkey
 from aurix.security import audit
 
 CHALLENGE_TTL = 300.0
+PAIR_TTL = 300.0
+PAIR_TRIES = 5
 TOUCH_EVERY = timedelta(minutes=5)
 
 
@@ -77,6 +79,7 @@ class DeviceService:
         self.rp_name = rp_name
         self._cache: dict[str, tuple[str, datetime]] = {}  # token hash -> (device id, last touch)
         self._challenges: dict[str, _Challenge] = {}
+        self._pair: tuple[str, float, int] | None = None  # (code hash, expires, wrong tries left)
 
     # ---------------------------------------------------------------- sessions
 
@@ -114,6 +117,27 @@ class DeviceService:
             await s.commit()
             self._cache[h] = (d.id, now)
             return d.id
+
+    # ---------------------------------------------------------------- pairing code
+
+    def new_pairing_code(self) -> tuple[str, float]:
+        """A 6-digit code to sign in a new device (phone) from a device that is already signed in.
+        Valid 5 minutes, used once, invalid after 5 wrong tries; a new code replaces the old one."""
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        self._pair = (_hash(code), time.monotonic() + PAIR_TTL, PAIR_TRIES)
+        return code, PAIR_TTL
+
+    def use_pairing_code(self, code: str) -> bool:
+        p = self._pair
+        code = "".join(ch for ch in code if ch.isdigit())
+        if p is None or time.monotonic() > p[1]:
+            self._pair = None
+            return False
+        if hmac.compare_digest(p[0], _hash(code)):
+            self._pair = None
+            return True
+        self._pair = (p[0], p[1], p[2] - 1) if p[2] > 1 else None
+        return False
 
     async def devices(self) -> list[Device]:
         async with self.db.sessionmaker() as s:

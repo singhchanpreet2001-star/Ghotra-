@@ -314,7 +314,10 @@ Als je AURIX via het Tailscale-adres op je gsm open hebt:
    - iPhone (Safari): tik op het deel-icoon (vierkant met pijl) → **Zet op beginscherm** → **Voeg toe**.
    - Android (Chrome): menu ⋮ → **App installeren** (of **Toevoegen aan startscherm**).
    Open AURIX voortaan via het icoon op je beginscherm.
-2. **Inloggen:** geef één keer je eigenaarstoken in. Je gsm krijgt dan een eigen sessie; het token zelf wordt niet op de gsm bewaard.
+2. **Inloggen met een koppelcode** (makkelijker dan het lange token):
+   - Op de **laptop**: **Systeem → Toestellen & meldingen → 📱 Gsm koppelen**. Je ziet een code van 6 cijfers (5 minuten geldig, werkt één keer).
+   - Op de **gsm**: typ die code in en tik **Koppelen**.
+   Je gsm krijgt een eigen sessie; het eigenaarstoken komt niet op de gsm. (Liever het token? Tik op "Inloggen met het eigenaarstoken".)
 3. **Passkey:** ga naar **Systeem → Toestellen & meldingen → ＋ Passkey toevoegen op dit toestel** en bevestig met Face ID, vingerafdruk of pincode. Daarna ontgrendel je met **◉ Ontgrendelen met passkey**. Doe dit op elk adres dat je gebruikt (ook op de laptop, `localhost`). Met een passkey vragen niveau-3-acties hem ook als extra bevestiging.
 4. **Meldingen:** tik op **🔔 Meldingen aanzetten** en kies **Sta toe**. Tik op **Testmelding**: binnen enkele seconden verschijnt er een melding. Op iPhone werkt dit alleen vanuit de app op het beginscherm (iOS 16.4 of nieuwer).
 5. **Gsm kwijt?** Open AURIX op de laptop → **Systeem → Toestellen** → **Afmelden** bij die gsm.

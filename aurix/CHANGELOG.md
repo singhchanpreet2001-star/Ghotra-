@@ -2,6 +2,11 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.12.1] – 2026-12-12 — Pair your phone with a code
+
+### Added
+- **Koppelcode**: on the laptop, Systeem → Toestellen → "📱 Gsm koppelen" shows a 6-digit code (valid 5 minutes, works once, void after 5 wrong tries). On the phone, type it at "Inloggen met een koppelcode" (the default on small screens): no need to type the long owner token on a phone. `POST /api/devices/pair`, `POST /api/auth/pair`.
+
 ## [0.12.0] – 2026-12-12 — AURIX on the phone: app, push, passkeys, devices (M5 part 2)
 
 ### Added

@@ -230,7 +230,7 @@ class Device(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(100))
     token_sha256: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    method: Mapped[str] = mapped_column(String(16), default="token")  # token | passkey
+    method: Mapped[str] = mapped_column(String(16), default="token")  # token | passkey | pairing
     user_agent: Mapped[str] = mapped_column(String(300), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

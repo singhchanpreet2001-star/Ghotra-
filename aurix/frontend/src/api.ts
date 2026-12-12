@@ -352,7 +352,7 @@ export interface PasskeyOptions {
 export interface DeviceInfo {
   id: string;
   name: string;
-  method: "token" | "passkey";
+  method: "token" | "passkey" | "pairing";
   user_agent: string;
   created_at: string;
   last_seen: string | null;
@@ -511,6 +511,9 @@ export const api = {
   // M5: sign-in per device, passkeys, push
   login: (token: string, device_name: string) =>
     call<{ session_token: string; device: DeviceInfo }>("POST", "/api/auth/login", { token, device_name }),
+  pair: (code: string, device_name: string) =>
+    call<{ session_token: string; device: DeviceInfo }>("POST", "/api/auth/pair", { code, device_name }),
+  pairingCode: () => call<{ code: string; valid_seconds: number }>("POST", "/api/devices/pair"),
   logout: () => call<{ ok: boolean }>("POST", "/api/auth/logout"),
   passkeyAvailable: () => call<{ available: boolean; rp_id: string }>("GET", "/api/auth/passkey/available"),
   passkeyLoginOptions: () => call<PasskeyOptions>("POST", "/api/auth/passkey/login/options"),
