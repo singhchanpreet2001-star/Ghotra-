@@ -66,7 +66,8 @@ async function api(p,b,m){const r=await fetch(p,b||m?{method:m||'POST',headers:{
 const fdat=s=>{if(!s)return'';const d=new Date(s);return d.toLocaleDateString('nl-BE',{day:'numeric',month:'short'})+' '+d.toLocaleTimeString('nl-BE',{hour:'2-digit',minute:'2-digit'})};
 const fdl=s=>new Date(s+'T12:00').toLocaleDateString('nl-BE',{weekday:'short',day:'numeric',month:'short'});
 const dagen=s=>{const n=new Date();n.setHours(12,0,0,0);return Math.round((new Date(s+'T12:00')-n)/864e5)};
-const todo=m=>m.status!=='afgehandeld'&&(m.urgentie==='dringend'||m.urgentie==='belangrijk'||m.actie_nodig||m.antwoord_nodig||m.fout);
+const isF=m=>m.categorie==='factuur'||m.geen_actie;
+const todo=m=>m.status!=='afgehandeld'&&(m.urgentie==='dringend'||(!isF(m)&&(m.urgentie==='belangrijk'||m.actie_nodig||m.antwoord_nodig||m.fout)));
 const kort=a=>ACCS.length>1?`<span class="b x">${e(a.split('@')[0])}</span>`:'';
 function toonLogin(){$('app').style.display='none';$('pan').style.display='none';$('login').style.display='block'}
 async function login(){$('lmsg').textContent='…';try{await api('/api/login',{wachtwoord:$('pw').value});$('pw').value='';start()}catch(x){$('lmsg').textContent=x.message}}
@@ -88,20 +89,20 @@ async function controleer(){if(BEZIG)return;BEZIG=true;$('nuk').disabled=true;le
   BEZIG=false;await laad();if(totaal)$('st').textContent=`✓ ${totaal} nieuwe mail(s) uitgelegd`;
  }catch(x){$('st').textContent='⚠ '+x.message}finally{BEZIG=false;$('nuk').disabled=false}}
 function teken(){
- const tabs=[['todo','Te doen',MAILS.filter(todo).length],['alles','Alles',MAILS.length],['af','Afgehandeld',MAILS.filter(m=>m.status==='afgehandeld').length]];
+ const tabs=[['todo','Te doen',MAILS.filter(todo).length],['fact','Facturen',MAILS.filter(m=>isF(m)&&m.status!=='afgehandeld').length],['alles','Alles',MAILS.length],['af','Afgehandeld',MAILS.filter(m=>m.status==='afgehandeld').length]];
  $('tabs').innerHTML=tabs.map(t=>`<button class="tab ${TAB==t[0]?'on':''}" onclick="TAB='${t[0]}';teken()">${t[1]} (${t[2]})</button>`).join('');
  const dl=MAILS.filter(m=>m.deadline&&m.status!=='afgehandeld').sort((a,b)=>a.deadline.localeCompare(b.deadline));
  $('dls').innerHTML=dl.length&&TAB!=='af'?`<div class="dl"><h3>Deadlines</h3>${dl.map(m=>{const n=dagen(m.deadline);return`<div class="dli" onclick="open_('${m.id}')"><span class="dld ${n<=3?'laat':''}">${fdl(m.deadline)}</span><span>${e(m.titel||m.onderwerp)} <span class="meta">· ${n<0?'verlopen':n==0?'vandaag':n==1?'morgen':'nog '+n+' d'}</span></span></div>`}).join('')}</div>`:'';
  tekenLijst();const nd=MAILS.filter(m=>m.urgentie==='dringend'&&m.status!=='afgehandeld').length;document.title=(nd?`(${nd}) `:'')+'MailWacht';
 }
 function tekenLijst(){
- let l=MAILS.filter(m=>TAB=='alles'?true:TAB=='af'?m.status==='afgehandeld':todo(m));
+ let l=MAILS.filter(m=>TAB=='alles'?true:TAB=='af'?m.status==='afgehandeld':TAB=='fact'?isF(m)&&m.status!=='afgehandeld':todo(m));
  if(ZOEK){const z=ZOEK.toLowerCase();l=l.filter(m=>[m.titel,m.onderwerp,m.afzender,m.samenvatting,m.categorie,m.account].join(' ').toLowerCase().includes(z))}
- if(TAB=='todo')l.sort((a,b)=>(U[a.urgentie]-U[b.urgentie])||(b.datum||'').localeCompare(a.datum||''));
+ if(TAB=='todo'||TAB=='fact')l.sort((a,b)=>(U[a.urgentie]-U[b.urgentie])||(b.datum||'').localeCompare(a.datum||''));
  $('lijst').innerHTML=l.length?l.map(m=>`<div class="card ${m.urgentie} ${m.status==='afgehandeld'?'af':''}" onclick="open_('${m.id}')">
  <div class="top"><span class="b ${m.urgentie}">${m.urgentie}</span>${kort(m.account)}${m.categorie?`<span class="b x">${e(m.categorie)}</span>`:''}${m.antwoord_nodig?'<span class="b belangrijk">antwoord nodig</span>':''}${m.verdacht?'<span class="b dringend">⚠ verdacht</span>':''}${m.deadline?`<span class="b x">⏰ ${fdl(m.deadline)}</span>`:''}${m.bijlagen?`<span class="b x">📎 ${m.bijlagen}</span>`:''}</div>
  <div class="titel">${e(m.titel||m.onderwerp)}</div><div class="meta">${e(m.afzender)} · ${fdat(m.datum)}</div>
- <div class="sam">${m.fout?'<span style="color:var(--red)">Niet gelukt: '+e(m.fout)+'</span>':e(m.samenvatting)}</div></div>`).join(''):`<div class="leeg">${TAB=='todo'?'Niets dringends. Alles onder controle ✓':'Geen mails.'}</div>`;
+ <div class="sam">${m.fout?'<span style="color:var(--red)">Niet gelukt: '+e(m.fout)+'</span>':e(m.samenvatting)}</div></div>`).join(''):`<div class="leeg">${TAB=='todo'?'Niets dringends. Alles onder controle ✓':TAB=='fact'?'Geen openstaande facturen.':'Geen mails.'}</div>`;
 }
 function toon(h){$('pan').innerHTML='<div class="terug"><button onclick="sluit()">← Terug</button></div>'+h;$('pan').style.display='block';$('pan').scrollTop=0;document.body.style.overflow='hidden'}
 function sluit(){$('pan').style.display='none';document.body.style.overflow=''}
