@@ -802,3 +802,36 @@ th, td { border-bottom-color: var(--glass-line); }
 .pair-code { font-size: 2.4em; letter-spacing: 0.18em; font-variant-numeric: tabular-nums; color: var(--text); }
 .pair-input { font-size: 1.6em; letter-spacing: 0.25em; text-align: center; max-width: 220px; font-variant-numeric: tabular-nums; }
 .login .link.small { margin-top: 10px; }
+
+/* ---- Mijn bedrijf (M6) ---- */
+.biz { display: flex; flex-direction: column; gap: 14px; }
+.biz-auto { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--glass-line); border-radius: 14px; background: rgba(79, 209, 197, 0.04); }
+.biz-auto-row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
+.biz-tabs, .biz-filter { display: flex; gap: 6px; flex-wrap: wrap; }
+.biz-hint { padding: 8px 12px; border-radius: 10px; background: rgba(255, 196, 0, 0.08); border: 1px solid rgba(255, 196, 0, 0.25); }
+.biz-list { display: grid; gap: 10px; }
+.biz-opp { border: 1px solid var(--glass-line); border-radius: 14px; padding: 12px 14px; background: rgba(140, 200, 255, 0.03); }
+.biz-opp.new { border-color: rgba(79, 209, 197, 0.35); }
+.biz-opp.dismissed { opacity: 0.55; }
+.biz-opp header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 0.8em; }
+.biz-opp h3 { margin: 6px 0 4px; font-size: 1.02em; }
+.biz-opp p { margin: 4px 0; }
+.biz-opp footer { margin-top: 8px; gap: 6px; flex-wrap: wrap; }
+.biz-kind { color: var(--accent, #4fd1c5); }
+.biz-deadline { color: #ffc400; }
+.biz-add { gap: 6px; }
+.biz-add input:first-child { flex: 1; }
+.biz-fu { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.biz-fu li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--glass-line); border-radius: 12px; }
+.biz-fu li.late { border-color: rgba(255, 107, 107, 0.5); }
+.biz-fu li.today { border-color: rgba(255, 196, 0, 0.45); }
+.biz-profile { display: grid; gap: 8px; }
+.biz-field { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: start; }
+.biz-field span { padding-top: 6px; color: var(--muted); font-size: 0.9em; }
+.biz-field textarea { width: 100%; resize: vertical; }
+@media (max-width: 760px) {
+  .biz-auto-row { grid-template-columns: 1fr 1fr; }
+  .biz-auto-row > div:first-child { grid-column: 1 / -1; }
+  .biz-field { grid-template-columns: 1fr; gap: 2px; }
+  .biz-add { flex-wrap: wrap; }
+}

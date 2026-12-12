@@ -4,7 +4,7 @@ import type { AppNotification, Hud, Job } from "../api";
 import { ACTIVE_RUN, RUN_STATUS_NL, STATUS_NL, ago, relative } from "../hud";
 import { MiniBelgium } from "./WeatherMap";
 
-export type HudView = "planning" | "agents" | "links" | "approvals" | "memory" | "audit" | "system";
+export type HudView = "business" | "planning" | "agents" | "links" | "approvals" | "memory" | "audit" | "system";
 
 export const VOICE_NL: Record<string, string> = {
   off: "spraak uit",

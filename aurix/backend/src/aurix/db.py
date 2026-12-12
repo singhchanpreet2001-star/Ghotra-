@@ -266,6 +266,53 @@ class PushSubscription(Base):
     failures: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class BusinessProfile(Base):
+    """What AURIX knows about the owner's business (M6): one row, written by the owner or (Level 1, audited) by
+    AURIX when the owner states a change. Every turn and every agent sees a short version."""
+
+    __tablename__ = "business_profile"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: "owner")
+    fields: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[str] = mapped_column(String(64), default="owner")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class Opportunity(Base):
+    """Something AURIX found that could be worth the owner's time: a tender, subsidy, customer, price, news."""
+
+    __tablename__ = "opportunities"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    kind: Mapped[str] = mapped_column(String(16), default="other", index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    summary: Mapped[str] = mapped_column(Text, default="")
+    why: Mapped[str] = mapped_column(Text, default="")  # why it fits this business
+    next_step: Mapped[str] = mapped_column(Text, default="")
+    source_url: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    deadline: Mapped[str | None] = mapped_column(String(10), nullable=True)  # YYYY-MM-DD
+    value: Mapped[str | None] = mapped_column(String(200), nullable=True)  # e.g. "± €40.000/jaar", "subsidie 30%"
+    fingerprint: Mapped[str] = mapped_column(String(64), index=True)
+    status: Mapped[str] = mapped_column(String(16), default="new", index=True)  # new|interested|dismissed|done
+    found_by: Mapped[str] = mapped_column(String(64), default="aurix")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class FollowUp(Base):
+    """Open work the owner or AURIX committed to, kept until it is done (M6)."""
+
+    __tablename__ = "followups"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    title: Mapped[str] = mapped_column(String(300))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    due: Mapped[str | None] = mapped_column(String(10), nullable=True)  # YYYY-MM-DD
+    owner_action: Mapped[bool] = mapped_column(default=True)  # True: the owner must act; False: AURIX does it
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)  # open | done | dropped
+    source: Mapped[str] = mapped_column(String(64), default="owner")
+    opportunity_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class Notification(Base):
     __tablename__ = "notifications"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)

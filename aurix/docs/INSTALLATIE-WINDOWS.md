@@ -189,6 +189,17 @@ Hoort AURIX je niet? Kijk in Windows bij **Instellingen → Systeem → Geluid**
 - Klik op **Bureaubladmeldingen aanzetten** en kies **Toestaan**: dan zie je herinneringen ook als de browser op de achtergrond staat.
 - Let op: AURIX kan je alleen herinneren als `aurix-server` draait. Stond je laptop uit, dan komt een herinnering tot 6 uur later nog door; daarna zie je "Gemist".
 
+## Mijn bedrijf: AURIX als je rechterhand
+
+1. Klik bovenaan op **Mijn bedrijf** → tab **Profiel**. Vul in wat je wil: wat je bedrijf doet, regio, klanten, vrachtwagens en chauffeurs, doelen, wat niet goed loopt, en vooral **Kansen die ik zoek** en **Niet interessant**. Klik **Bewaren**. Zet hier geen wachtwoorden of rekeningnummers.
+2. Vanaf nu gebruikt AURIX dit in elk gesprek. Verandert er iets, zeg het gewoon ("AURIX, we hebben er 2 vrachtwagens bij"): hij past het profiel zelf aan.
+3. **Kansen zoeken:** klik **Nu zoeken** (±€0,80) of **Elke week automatisch** (maandag 8 uur). Je krijgt een melding als hij klaar is. Bij elke kans staat de bron, waarom ze bij jou past en de volgende stap. Klik **Ik ga ermee aan de slag** (dan komt ze in je opvolglijst) of **Niet interessant**. Controleer bedragen en deadlines altijd via **Bron ↗** voor je iets indient.
+4. **Opvolging:** alles wat nog moet gebeuren, met datum. AURIX zet er zelf dingen op als je iets beslist ("ok, ik bel hem maandag") en herinnert je eraan als het te laat is. Klik ✓ als iets klaar is.
+5. **Briefing:** **Nu maken**, of **Elke werkdag automatisch** (7u30): wat vandaag op je wacht, nieuwe kansen, de week, het weer.
+6. Het getal naast **Mijn bedrijf** = nieuwe kansen + opvolgpunten voor vandaag of te laat.
+
+AURIX bereidt voor en stelt voor; jij beslist. Hij mailt, belt of koopt niets zonder jouw goedkeuring.
+
 ## Agents en bewaakte pagina's
 
 - Klik bovenaan op **Agents**. Kies een agent:

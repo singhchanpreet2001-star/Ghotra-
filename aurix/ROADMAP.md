@@ -92,9 +92,10 @@ Owner's choices (2026-12-12): always-on machine decided later; remote access via
 - [ ] Migration to the always-on machine (once chosen)
 
 ## M6 – Right hand for the business, finance & home
-- Business profile in memory, filled in once with the owner (OPEN_QUESTIONS) and kept up to date
-- Opportunity agent ("Kansen"): scheduled scans for tenders, subsidies, customers, prices and sector news; short list with sources + suggested next step; nothing is sent to anyone without approval
-- Daily/weekly briefing and a follow-up list of open work
+- [x] Business profile ("Mijn bedrijf"), used in every turn and agent, kept current by AURIX (0.14.0)
+- [x] Opportunity agent ("Kansenzoeker"): scheduled scans for tenders, subsidies, customers, prices and rules; list with sources + next step (0.14.0)
+- [x] Daily briefing agent and a follow-up list of open work (0.14.0)
+- [ ] Drafting outgoing work for approval: offers, e-mails, tender answers (needs a mail connection: owner decision)
 - Financial agent: statement import, cash-flow, forecasts, scenarios; Belgian tax research with citations
 - Read-only connector to Ghotra TMS (orders, invoices) for business analysis
 - Home Assistant integration with per-entity permission levels

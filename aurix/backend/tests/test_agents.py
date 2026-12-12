@@ -46,7 +46,13 @@ def test_agent_run_uses_only_its_tools_and_reports(client: TestClient, provider:
     assert {"agent.started", "agent.done"} <= set(audit)
     hud = client.get("/api/hud").json()
     assert hud["agent_runs"][0]["id"] == r["id"]
-    assert [a["id"] for a in client.get("/api/agents").json()] == ["research", "assistant", "qa"]
+    assert [a["id"] for a in client.get("/api/agents").json()] == [
+        "research",
+        "assistant",
+        "qa",
+        "opportunities",
+        "briefing",
+    ]
 
 
 def test_tool_outside_the_agent_is_refused(client: TestClient, provider: ScriptedProvider) -> None:

@@ -2,6 +2,17 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.14.0] – 2026-12-12 — Right hand for the business (M6 part 1)
+
+### Added
+- **Mijn bedrijf** (new page): a business profile (company, activity, region, customers, means, figures, goals, challenges, which opportunities to look for and which not). AURIX uses a short version in every conversation and every agent, and updates it itself when you tell it something changed ("we hebben nu 14 vrachtwagens").
+- **Kansenzoeker** agent 💡: searches tenders, subsidies, customers and partners, prices and new rules for your business and region; saves each opportunity with its source, why it fits, the next step, deadline and value. Never saves what it did not read at the source. "Nu zoeken" or every Monday automatically.
+- **Kansen** list: nearest deadline first; "Ik ga ermee aan de slag" (becomes a follow-up) or "Niet interessant". A weekly scan updates known opportunities instead of repeating them.
+- **Opvolging**: open work with a date, kept until done; AURIX adds items itself when you decide something or it promises to come back, and brings up overdue items.
+- **Briefing** agent 📋: what needs you today, new opportunities, this week, weather, proposals — every weekday at 7:30 if you want.
+- AURIX's instructions now make it act as your right hand: use what it knows of your business, take initiative, propose next steps; it still never contacts anyone, buys or commits you without approval.
+- Badge on "Mijn bedrijf": new opportunities + follow-ups due.
+
 ## [0.13.0] – 2026-12-12 — Faster voice that understands Dutch better
 
 ### Changed

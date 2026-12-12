@@ -7,6 +7,8 @@ const EXAMPLES: Record<AgentId, string> = {
   research: "Zoek uit welke subsidies er in 2027 in Vlaanderen zijn voor elektrische bestelwagens, met bronnen.",
   assistant: "Plan voor volgende week herinneringen voor de btw-aangifte en de keuring van de vrachtwagen.",
   qa: "Controleer het rapport documents/offerte.pdf: kloppen de bedragen en de btw?",
+  opportunities: "Zoek nieuwe aanbestedingen en subsidies voor mijn transportbedrijf met een deadline in de komende 2 maanden.",
+  briefing: "Maak mijn briefing voor vandaag.",
 };
 
 function RunCard({ run, onStop, onOpen, now }: { run: AgentRun; onStop: () => void; onOpen: () => void; now: Date }) {

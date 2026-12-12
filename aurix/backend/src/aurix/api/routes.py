@@ -151,6 +151,7 @@ async def status(request: Request) -> dict[str, Any]:
         },
         "approvals_pending": pending,
         "notifications_unread": await st.scheduler.unread(),
+        "business": await st.business.counts(),
         "semantic_memory": st.embeddings.status(),
         "voice": {**st.voice.status(), "listener": _listener_dict(st.listener)},
         "backups": vars(st.backups.status),
@@ -719,7 +720,7 @@ class JobIn(BaseModel):
     repeat: Literal["none", "hourly", "daily", "weekdays", "weekly", "monthly"] = "none"
     every: int = Field(default=1, ge=1, le=366)
     language: Literal["nl", "en", "pa"] = "nl"
-    agent: Literal["research", "assistant", "qa"] | None = None
+    agent: Literal["research", "assistant", "qa", "opportunities", "briefing"] | None = None
 
 
 class JobPatch(BaseModel):
@@ -891,7 +892,7 @@ async def agent_profiles(request: Request) -> list[dict[str, Any]]:
 
 
 class AgentIn(BaseModel):
-    agent: Literal["research", "assistant", "qa"]
+    agent: Literal["research", "assistant", "qa", "opportunities", "briefing"]
     objective: str = Field(min_length=3, max_length=10_000)
     budget_eur: float | None = Field(default=None, gt=0)
     tier: Literal["fast", "standard", "deep"] | None = None
@@ -982,7 +983,7 @@ class WebhookIn(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     action: Literal["notify", "task", "agent"] = "notify"
     instruction: str = Field(default="", max_length=4000)
-    agent: Literal["research", "assistant", "qa"] | None = None
+    agent: Literal["research", "assistant", "qa", "opportunities", "briefing"] | None = None
 
 
 @owner.get("/webhooks")
@@ -1313,6 +1314,112 @@ async def audit_list(request: Request, limit: int = 200) -> dict[str, Any]:
             for e in rows
         ]
         return {"chain": await audit.verify_chain(s), "events": events}
+
+
+# ------------------------------------------------------------------ business: profile, opportunities, follow-ups (M6)
+
+
+class ProfileIn(BaseModel):
+    fields: dict[str, str]
+
+
+class StatusIn(BaseModel):
+    status: str
+
+
+class FollowUpIn(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    detail: str = Field(default="", max_length=4000)
+    due: str | None = None
+    owner_action: bool = True
+
+
+@owner.get("/business/profile")
+async def business_profile(request: Request) -> dict[str, Any]:
+    from aurix.business.service import FIELDS
+
+    prof = await request.app.state.business.profile()
+    return {
+        "fields": [{"key": k, "label": label, "hint": hint, "value": prof[k]} for k, label, hint in FIELDS],
+        "filled": sum(1 for v in prof.values() if v),
+    }
+
+
+@owner.put("/business/profile")
+async def save_business_profile(body: ProfileIn, request: Request) -> dict[str, Any]:
+    from aurix.business.service import BusinessError
+
+    try:
+        await request.app.state.business.update_profile(body.fields, actor="owner")
+    except BusinessError as e:
+        raise HTTPException(400, str(e)) from e
+    return await business_profile(request)
+
+
+@owner.get("/business/opportunities")
+async def list_opportunities(request: Request, status: str | None = None) -> list[dict[str, Any]]:
+    from aurix.business.service import opportunity_to_dict
+
+    return [opportunity_to_dict(o) for o in await request.app.state.business.opportunities(status)]
+
+
+@owner.patch("/business/opportunities/{oid}")
+async def patch_opportunity(oid: str, body: StatusIn, request: Request) -> dict[str, Any]:
+    from aurix.business.service import BusinessError, opportunity_to_dict
+
+    try:
+        o = await request.app.state.business.set_opportunity_status(oid, body.status)
+    except BusinessError as e:
+        raise HTTPException(400, str(e)) from e
+    if o is None:
+        raise HTTPException(404, "not found")
+    return opportunity_to_dict(o)
+
+
+@owner.post("/business/opportunities/{oid}/followup")
+async def opportunity_followup(oid: str, request: Request) -> dict[str, Any]:
+    """'Ik ga ermee aan de slag': the opportunity becomes a follow-up (its next step) and is marked interested."""
+    from aurix.business.service import followup_to_dict
+
+    biz = request.app.state.business
+    o = await biz.set_opportunity_status(oid, "interested")
+    if o is None:
+        raise HTTPException(404, "not found")
+    f = await biz.add_followup(
+        o.next_step or o.title, f"{o.title}\n{o.source_url or ''}".strip(), o.deadline, True, "owner", o.id
+    )
+    return followup_to_dict(f)
+
+
+@owner.get("/business/followups")
+async def list_followups(request: Request, all: bool = False) -> list[dict[str, Any]]:  # noqa: A002
+    from aurix.business.service import followup_to_dict
+
+    return [followup_to_dict(f) for f in await request.app.state.business.followups(include_closed=all)]
+
+
+@owner.post("/business/followups")
+async def create_followup(body: FollowUpIn, request: Request) -> dict[str, Any]:
+    from aurix.business.service import BusinessError, followup_to_dict
+
+    try:
+        f = await request.app.state.business.add_followup(body.title, body.detail, body.due, body.owner_action)
+    except BusinessError as e:
+        raise HTTPException(400, str(e)) from e
+    return followup_to_dict(f)
+
+
+@owner.patch("/business/followups/{fid}")
+async def patch_followup(fid: str, body: StatusIn, request: Request) -> dict[str, Any]:
+    from aurix.business.service import BusinessError, followup_to_dict
+
+    try:
+        f = await request.app.state.business.close_followup(fid, body.status)
+    except BusinessError as e:
+        raise HTTPException(400, str(e)) from e
+    if f is None:
+        raise HTTPException(404, "not found")
+    return followup_to_dict(f)
 
 
 router.include_router(owner)

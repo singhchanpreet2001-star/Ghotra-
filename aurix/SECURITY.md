@@ -27,6 +27,7 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 ## Data handling
 
 * Data stays on the owner's machine (PostgreSQL + workspace volume), except the text sent to the model provider for each request.
+* Business profile (0.14.0): stored locally; a short version is sent to the model as context with each turn, like any message. The console warns not to put passwords or account numbers in it. The business tools are Level 1 and only change AURIX's own notes (audited); opportunity links must be http(s) and are opened with `rel=noopener noreferrer`.
 * Anthropic API: inputs/outputs are processed under Anthropic's commercial terms (not used for training by default). Do not paste third-party personal data you are not allowed to process; GDPR obligations for customer data of the transport business still apply.
 * The owner can delete any conversation and any memory item; deletions are recorded in the audit log (the log keeps the fact of deletion, not the content).
 * The audit log stores tool inputs (redacted for key-like fields) so actions can be reviewed.

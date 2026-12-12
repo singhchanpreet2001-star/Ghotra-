@@ -25,6 +25,8 @@ from aurix.automation.scheduler import Scheduler, TaskOutcome
 from aurix.automation.tools import automation_tools
 from aurix.automation.webhooks import WebhookService
 from aurix.backup import BackupScheduler
+from aurix.business.service import BusinessService
+from aurix.business.tools import business_tools
 from aurix.config import Settings, get_settings
 from aurix.core.orchestrator import Orchestrator
 from aurix.db import Database
@@ -69,6 +71,7 @@ def build_registry(settings: Settings, weather: WeatherService | None = None) ->
         *automation_tools,
         *agent_tools,
         *monitor_tools,
+        *business_tools,
     ]:
         reg.register(tool)
     if settings.science_search_enabled:
@@ -212,6 +215,8 @@ def create_app(
         )
         app.state.embeddings = emb
         app.state.orchestrator = Orchestrator(db, prov, app.state.tools, settings, emb)
+        app.state.business = BusinessService(db)
+        app.state.orchestrator.services["business"] = app.state.business
 
         async def audit_event(action: str, detail: dict) -> None:
             async with db.sessionmaker() as s:

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from aurix.agents.profiles import AGENT_IDS
 from aurix.automation.schedule import REPEATS, ScheduleError, describe, validate
 from aurix.automation.scheduler import Scheduler
 from aurix.security.permissions import PermissionLevel
@@ -142,7 +143,7 @@ automation_tools = [
                 "language": _LANG,
                 "agent": {
                     "type": "string",
-                    "enum": ["research", "assistant", "qa"],
+                    "enum": list(AGENT_IDS),
                     "description": "Optional: let this agent do each run (research = thorough research with a "
                     "report, assistant = practical planning, qa = checking). Leave out for plain AURIX.",
                 },

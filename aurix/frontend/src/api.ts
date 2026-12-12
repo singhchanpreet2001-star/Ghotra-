@@ -143,7 +143,42 @@ export interface Job {
   agent?: AgentId | null;
 }
 
-export type AgentId = "research" | "assistant" | "qa";
+export type AgentId = "research" | "assistant" | "qa" | "opportunities" | "briefing";
+
+export interface ProfileField {
+  key: string;
+  label: string;
+  hint: string;
+  value: string;
+}
+
+export interface Opportunity {
+  id: string;
+  kind: string;
+  title: string;
+  summary: string;
+  why: string;
+  next_step: string;
+  source_url: string | null;
+  deadline: string | null;
+  value: string | null;
+  status: "new" | "interested" | "dismissed" | "done";
+  found_by: string;
+  created_at: string | null;
+}
+
+export interface FollowUp {
+  id: string;
+  title: string;
+  detail: string;
+  due: string | null;
+  owner_action: boolean;
+  status: "open" | "done" | "dropped";
+  source: string;
+  opportunity_id: string | null;
+  created_at: string | null;
+  done_at: string | null;
+}
 
 export interface AgentProfile {
   id: AgentId;
@@ -301,6 +336,7 @@ export interface SystemStatus {
   llm: { provider: string; configured: boolean; models: Record<Tier, string> };
   budget: { monthly_eur: number; spent_eur: number };
   approvals_pending: number;
+  business?: { opportunities_new: number; followups_due: number; profile_filled: number };
   notifications_unread?: number;
   audit: ChainStatus;
   subsystems: Record<string, string>;
@@ -580,6 +616,19 @@ export const api = {
   jobs: (all = false) => call<Job[]>("GET", `/api/jobs${all ? "?all=true" : ""}`),
   agents: () => call<AgentProfile[]>("GET", "/api/agents"),
   agentRuns: () => call<AgentRun[]>("GET", "/api/agents/runs"),
+  businessProfile: () => call<{ fields: ProfileField[]; filled: number }>("GET", "/api/business/profile"),
+  saveBusinessProfile: (fields: Record<string, string>) =>
+    call<{ fields: ProfileField[]; filled: number }>("PUT", "/api/business/profile", { fields }),
+  opportunities: (status?: string) =>
+    call<Opportunity[]>("GET", `/api/business/opportunities${status ? `?status=${status}` : ""}`),
+  setOpportunity: (id: string, status: Opportunity["status"]) =>
+    call<Opportunity>("PATCH", `/api/business/opportunities/${id}`, { status }),
+  opportunityFollowup: (id: string) => call<FollowUp>("POST", `/api/business/opportunities/${id}/followup`),
+  followups: (all = false) => call<FollowUp[]>("GET", `/api/business/followups${all ? "?all=true" : ""}`),
+  addFollowup: (f: { title: string; detail?: string; due?: string | null; owner_action?: boolean }) =>
+    call<FollowUp>("POST", "/api/business/followups", f),
+  setFollowup: (id: string, status: FollowUp["status"]) =>
+    call<FollowUp>("PATCH", `/api/business/followups/${id}`, { status }),
   agentRun: (id: string) => call<AgentRun>("GET", `/api/agents/runs/${id}`),
   startAgent: (agent: AgentId, objective: string, budget_eur?: number) =>
     call<AgentRun>("POST", "/api/agents/runs", { agent, objective, budget_eur }),

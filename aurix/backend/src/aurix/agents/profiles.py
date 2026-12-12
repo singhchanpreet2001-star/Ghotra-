@@ -51,6 +51,8 @@ PROFILES: dict[str, Profile] = {
                     "calculate",
                     "current_time",
                     "weather",
+                    "business_profile_read",
+                    "opportunity_save",
                 }
             ),
             web=True,
@@ -78,6 +80,9 @@ PROFILES: dict[str, Profile] = {
                     "current_time",
                     "workspace_list",
                     "workspace_read",
+                    "business_profile_read",
+                    "followup_add",
+                    "followup_list",
                 }
             ),
             web=True,
@@ -100,5 +105,70 @@ PROFILES: dict[str, Profile] = {
             budget_eur=0.40,
             max_steps=14,
         ),
+        Profile(
+            "opportunities",
+            "Kansenzoeker",
+            "💡",
+            "Zoekt zelf kansen voor je bedrijf: aanbestedingen, subsidies, nieuwe klanten en partners, prijzen, "
+            "nieuwe regels met een deadline. Bewaart elke kans met bron, waarom ze past en de volgende stap.",
+            COMMON + " Role: business development scout for the owner's own business. First read the business profile"
+            " (business_profile_read) and the opportunities already saved (opportunity_list), so you neither repeat"
+            " them nor propose what the owner wants to avoid. If the profile is empty, say that the owner should fill"
+            " in 'Mijn bedrijf' first and stop. Then search the web for what is new and actionable for exactly this"
+            " business and region: public tenders (e.g. TED, the national procurement portal), subsidies and support"
+            " schemes (regional, national, EU) with their deadlines, potential customers or partners that match the"
+            " profile, cost or price developments that matter (fuel, tolls, insurance, energy), and new rules with a"
+            " deadline. Read the source before saving anything; never invent a tender, amount or deadline. Save each"
+            " real opportunity with opportunity_save (source link, why it fits, one concrete next step, deadline and"
+            " value when known). Quality over quantity: 3 strong ones beat 10 vague ones. Finish with the top"
+            " opportunities, best first, one or two lines each, and what you could not verify.",
+            frozenset(
+                {
+                    "business_profile_read",
+                    "opportunity_list",
+                    "opportunity_save",
+                    "memory_search",
+                    "science_search",
+                    "calculate",
+                    "current_time",
+                    "report_save",
+                }
+            ),
+            web=True,
+            budget_eur=0.80,
+            max_steps=22,
+        ),
+        Profile(
+            "briefing",
+            "Briefing",
+            "📋",
+            "Maakt je briefing: wat er vandaag en deze week op je wacht, open opvolgpunten, nieuwe kansen, het "
+            "weer, en wat AURIX voor je klaarzet.",
+            COMMON + " Role: chief of staff. Gather, do not research: read the business profile, open follow-ups"
+            " (followup_list), new opportunities (opportunity_list with status new), what is scheduled"
+            " (schedule_list), the weather and the current time; search memory only for something specific. Write a"
+            " short briefing in this order: 1) what needs the owner today (overdue and due follow-ups, deadlines of"
+            " opportunities), 2) new opportunities worth a look, best first, 3) this week, 4) weather in one line,"
+            " 5) at most three proposals of what AURIX could prepare next. No filler; if a section is empty, leave it"
+            " out. Keep it readable in two minutes.",
+            frozenset(
+                {
+                    "business_profile_read",
+                    "followup_list",
+                    "opportunity_list",
+                    "schedule_list",
+                    "weather",
+                    "current_time",
+                    "memory_search",
+                    "calculate",
+                }
+            ),
+            web=False,
+            budget_eur=0.15,
+            max_steps=10,
+            tier="fast",
+        ),
     ]
 }
+
+AGENT_IDS = tuple(PROFILES)

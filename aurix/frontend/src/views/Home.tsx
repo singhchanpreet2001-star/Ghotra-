@@ -16,6 +16,7 @@ import {
   type HudView,
 } from "./Hud";
 import { Agents } from "./Agents";
+import { Business } from "./Business";
 import { Links } from "./Links";
 import { Approvals, Audit, Memory, System } from "./Panels";
 import { Planning } from "./Planning";
@@ -24,6 +25,7 @@ import { WeatherMap } from "./WeatherMap";
 type Popup = HudView | "weather" | null;
 
 const TITLES: Record<HudView, string> = {
+  business: "Mijn bedrijf",
   planning: "Planning",
   agents: "Agents & bewaken",
   links: "Koppelingen",
@@ -34,6 +36,7 @@ const TITLES: Record<HudView, string> = {
 };
 
 const NAV: { id: HudView; label: string; icon: string }[] = [
+  { id: "business", label: "Mijn bedrijf", icon: "▲" },
   { id: "planning", label: "Planning", icon: "◷" },
   { id: "agents", label: "Agents", icon: "◇" },
   { id: "links", label: "Koppelingen", icon: "⌁" },
@@ -100,6 +103,7 @@ export function Home({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const voiceReady = status?.voice?.state === "ready";
+  const bizCount = (status?.business?.opportunities_new ?? 0) + (status?.business?.followups_due ?? 0);
 
   return (
     <div className="home">
@@ -110,6 +114,7 @@ export function Home({
             <button key={n.id} className={popup === n.id ? "on" : ""} onClick={() => setPopup(n.id)}>
               <span className="icon">{n.icon}</span>
               {n.label}
+              {n.id === "business" && !!bizCount && <span className="badge info">{bizCount}</span>}
               {n.id === "approvals" && !!status?.approvals_pending && <span className="badge">{status.approvals_pending}</span>}
               {n.id === "agents" && !!activeRuns && <span className="badge info pulse-badge">{activeRuns}</span>}
               {n.id === "planning" && !!status?.notifications_unread && <span className="badge info">{status.notifications_unread}</span>}
@@ -142,7 +147,8 @@ export function Home({
 
       {popup === "weather" && <WeatherMap home={hud?.weather?.place} onClose={() => setPopup(null)} />}
       {popup && popup !== "weather" && (
-        <Modal title={TITLES[popup]} wide={popup === "audit" || popup === "system" || popup === "agents" || popup === "links"} onClose={close}>
+        <Modal title={TITLES[popup]} wide={popup === "business" || popup === "audit" || popup === "system" || popup === "agents" || popup === "links"} onClose={close}>
+          {popup === "business" && <Business onChange={refresh} filled={status?.business?.profile_filled ?? 0} />}
           {popup === "planning" && <Planning onChange={refresh} onOpenConversation={openConversation} />}
           {popup === "agents" && <Agents onChange={refresh} onOpenConversation={openConversation} />}
           {popup === "links" && <Links onOpenConversation={openConversation} />}
