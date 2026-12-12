@@ -14,6 +14,18 @@ LANGS = ("nl", "en", "pa")
 _NEAR_PUNJABI = {"hi", "ur"}
 
 
+def cpu_threads() -> int:
+    """Threads for recognition: the physical cores (about half the logical ones), at least 4, at most 8. The
+    library's default is 4, which leaves most of a modern laptop idle while the owner waits."""
+    import os
+
+    return max(4, min(8, (os.cpu_count() or 8) // 2))
+
+
+def _join(segments) -> str:
+    return " ".join(s.text.strip() for s in segments).strip()
+
+
 @dataclass
 class Transcript:
     text: str
@@ -31,9 +43,11 @@ class SpeechToText:
         punjabi_model: str = "",
         prefer: str = "nl",
         vocabulary: str = "",
+        beam: int = 1,
     ) -> None:
         from faster_whisper import WhisperModel
 
+        self.beam = max(1, beam)
         self.prefer = prefer if prefer in LANGS else "nl"
         # "AURIX" plus the owner's own names and words, spelled the way they should come out
         words = [w.strip() for w in vocabulary.split(",") if w.strip()]
@@ -42,7 +56,14 @@ class SpeechToText:
         self.model_size = model_size
         self.cache_dir, self.compute_type = cache_dir, compute_type
         self.punjabi_model = punjabi_model
-        self._m = WhisperModel(model_size, device="cpu", compute_type=compute_type, download_root=str(cache_dir))
+        self.threads = cpu_threads()
+        self._m = WhisperModel(
+            model_size,
+            device="cpu",
+            compute_type=compute_type,
+            download_root=str(cache_dir),
+            cpu_threads=self.threads,
+        )
         self._pa: object | None = None
 
     def _punjabi(self):
@@ -50,7 +71,11 @@ class SpeechToText:
             from faster_whisper import WhisperModel
 
             self._pa = WhisperModel(
-                self.punjabi_model, device="cpu", compute_type=self.compute_type, download_root=str(self.cache_dir)
+                self.punjabi_model,
+                device="cpu",
+                compute_type=self.compute_type,
+                download_root=str(self.cache_dir),
+                cpu_threads=self.threads,
             )
         return self._pa
 
@@ -59,22 +84,36 @@ class SpeechToText:
             audio = decode(audio)
         seconds = len(audio) / SAMPLE_RATE
         prob = 1.0
+        text: str | None = None
         if language is None:
-            _, _, all_probs = self._m.detect_language(audio)
-            scores = dict(all_probs)
+            # One pass: Whisper detects the language on the encoder output it then decodes from. Only when our
+            # choice differs from Whisper's (a Dutch sentence it thought was English) is the sentence decoded again.
+            segments, info = self._m.transcribe(audio, language=None, **self._options(self.hotwords))
+            scores = dict(info.all_language_probs or [(info.language, info.language_probability)])
             scores["pa"] = max(scores.get("pa", 0.0), *(scores.get(x, 0.0) for x in _NEAR_PUNJABI))
             language = self._choose(scores)
             prob = scores.get(language, 0.0)
+            if language == info.language and language != "pa":
+                text = _join(segments)
         if language == "pa" and self.punjabi_model:
             # The general model is poor at Punjabi (and slow on it: repeated fallbacks). Use it only for the wake
             # word at the start, an English-sounding name, then let the Punjabi model do the sentence.
             head = self._text(self._m, audio[: int(2.5 * SAMPLE_RATE)], "en", hotwords="AURIX", fallback=False, beam=1)
             text = self._punjabi_text(audio, head)
         else:
-            # "AURIX" as a hotword makes the recogniser spell the wake word consistently.
-            text = self._text(self._m, audio, language, hotwords=self.hotwords)
+            if text is None:
+                # "AURIX" as a hotword makes the recogniser spell the wake word consistently.
+                text = self._text(self._m, audio, language, hotwords=self.hotwords, beam=self.beam)
             text = self._recover_wake(audio, text)
         return Transcript(text=text, language=language, probability=round(prob, 3), seconds=round(seconds, 2))
+
+    def _options(self, hotwords: str | None) -> dict:
+        return {
+            "beam_size": self.beam,
+            "hotwords": hotwords,
+            "condition_on_previous_text": False,
+            "temperature": (0.0, 0.4),
+        }
 
     def quick(self, audio: np.ndarray, language: str) -> str:
         """Fast check of a short window (barge-in while AURIX speaks): general model, no fallbacks, no
@@ -99,7 +138,8 @@ class SpeechToText:
         fallback: bool = True,
         beam: int = 5,
     ) -> str:
-        # beam 5: measured 34% instead of 41% word errors on Dutch for +14% time (ADR 0006)
+        # beam 5 helped the small model (34% instead of 41% word errors on Dutch, ADR 0006); the large model is
+        # run greedy by default (stt_beam=1, ADR 0010)
         segments, _ = model.transcribe(
             audio,
             language=language,
@@ -108,7 +148,7 @@ class SpeechToText:
             condition_on_previous_text=False,
             temperature=(0.0, 0.4) if fallback else 0.0,
         )
-        return " ".join(s.text.strip() for s in segments).strip()
+        return _join(segments)
 
     def _recover_wake(self, audio: np.ndarray, text: str) -> str:
         """Whisper often drops a name at the very start of a sentence ("AURIX, wat staat er…" becomes "Wat staat

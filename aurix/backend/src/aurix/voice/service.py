@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
@@ -57,8 +58,9 @@ class VoiceService:
         stt_model_pa: str = "",
         prefer: str = "nl",
         vocabulary: str = "",
+        beam: int = 1,
     ) -> None:
-        self.prefer, self.vocabulary = prefer, vocabulary
+        self.prefer, self.vocabulary, self.beam = prefer, vocabulary, beam
         self.stt_model = stt_model
         self.stt_model_pa = stt_model_pa
         self.voices = {k: v for k, v in voices.items() if v}
@@ -68,6 +70,7 @@ class VoiceService:
         self.detail = ""
         self._task: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()  # one recognition at a time: CPU-bound
+        self.last_recognition_seconds: float | None = None  # shown on the System page: is the model too slow?
 
     def start(self) -> None:
         if self.state == "loading" and self._task is None:
@@ -92,6 +95,7 @@ class VoiceService:
                 self.stt_model_pa,
                 self.prefer,
                 self.vocabulary,
+                self.beam,
             )
             self.state, self.detail = "ready", ""
             log.info("voice ready (speech recognition %s, voices %s)", self.stt_model, self.voices)
@@ -114,7 +118,10 @@ class VoiceService:
         if not self.ready:
             raise RuntimeError(f"voice is {self.state}" + (f": {self.detail}" if self.detail else ""))
         async with self._lock:
-            return await asyncio.to_thread(self.stt.transcribe, audio, language)
+            start = time.monotonic()
+            result = await asyncio.to_thread(self.stt.transcribe, audio, language)
+            self.last_recognition_seconds = round(time.monotonic() - start, 2)
+            return result
 
     async def quick(self, audio: np.ndarray, language: str) -> str:
         """Short-window check used for barge-in; skipped (empty) if a full recognition is running."""
@@ -145,5 +152,6 @@ class VoiceService:
             "detail": self.detail,
             "speech_recognition": self.stt_model,
             "speech_recognition_punjabi": self.stt_model_pa or self.stt_model,
+            "last_recognition_seconds": self.last_recognition_seconds,
             "voices": self.voices,
         }

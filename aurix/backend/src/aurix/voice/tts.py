@@ -62,3 +62,60 @@ class TextToSpeech:
         if not chunks:
             return None
         return np.concatenate([c.audio_float_array for c in chunks]).astype(np.float32), chunks[0].sample_rate
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?।…])[\"')\]]*\s+|\n{2,}|\n(?=\s*[-•*\d])")
+
+
+class SentenceSplitter:
+    """Turns a stream of text pieces (the model typing its reply) into speakable sentences, so AURIX can start
+    talking after the first sentence instead of after the whole answer. Code blocks are skipped; after
+    `max_chars` of speech the rest is left for the console (`cut` becomes True)."""
+
+    def __init__(self, max_chars: int = 700, min_chars: int = 12) -> None:
+        self.buf = ""
+        self.spoken = 0
+        self.cut = False
+        self.max_chars, self.min_chars = max_chars, min_chars
+
+    def feed(self, piece: str) -> list[str]:
+        self.buf += piece
+        return self._take(final=False)
+
+    def flush(self) -> list[str]:
+        return self._take(final=True)
+
+    def _take(self, final: bool) -> list[str]:
+        out: list[str] = []
+        while not self.cut:
+            fence = self.buf.find("```")
+            if fence != -1:
+                close = self.buf.find("```", fence + 3)
+                if close == -1 and not final:
+                    head = self.buf[:fence]  # inside an unfinished code block: speak only what came before
+                else:
+                    self.buf = self.buf[:fence] + " " + (self.buf[close + 3 :] if close != -1 else "")
+                    continue
+            else:
+                head = self.buf
+            m = None
+            for cand in _SENTENCE_END.finditer(head):
+                if len(head[: cand.start()].strip()) >= self.min_chars:
+                    m = cand
+                    break
+            if m is None:
+                if final and self.buf.strip():
+                    sentence, self.buf = self.buf, ""
+                else:
+                    break
+            else:
+                sentence, self.buf = self.buf[: m.end()], self.buf[m.end() :]
+            text, _ = speakable(sentence, max_chars=10_000)
+            if not text:
+                continue
+            if self.spoken + len(text) > self.max_chars and self.spoken:
+                self.cut = True
+                break
+            self.spoken += len(text)
+            out.append(text)
+        return out

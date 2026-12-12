@@ -88,7 +88,10 @@ class Settings(BaseSettings):
     # Voice (M3). Needs: pip install -e ".[voice]". All speech processing runs locally; audio is never stored.
     voice_enabled: bool = True
     voice_listen: bool = False  # start hands-free listening ("AURIX ...") when the server starts
-    stt_model: str = "small"  # faster-whisper size: base | small | medium | large-v3-turbo
+    # faster-whisper model: base | small | medium | large-v3-turbo. large-v3-turbo (~1.6 GB, downloaded on first
+    # start) understands Dutch and Flemish far better than small, at ~1-3 s per sentence on a recent laptop CPU.
+    stt_model: str = "large-v3-turbo"
+    stt_beam: int = 1  # 1 = greedy: about twice as fast; the large model barely gains from a wider beam
     # Whisper alone recognises Punjabi poorly; Punjabi speech is re-transcribed with this Punjabi model
     # (downloaded on first Punjabi use, ~1.5 GB, MIT licence). Empty = use stt_model for Punjabi too.
     stt_model_pa: str = "aipanjab/faster-whisper-medium-pa"
@@ -106,6 +109,9 @@ class Settings(BaseSettings):
     voice_volume: float = 0.9
     # Interrupt AURIX by saying "AURIX" or "stop" while it speaks.
     voice_barge_in: bool = True
+    voice_stream_replies: bool = True  # start speaking after the first sentence instead of after the whole answer
+    voice_tier: str = "fast"  # model tier for spoken turns: fast | standard | deep | auto (heavy questions escalate)
+    voice_silence_ms: int = 600  # quiet after speech that ends a sentence
 
     # Weather for the HUD around the AURIX core and the `weather` tool (Open-Meteo, no key; only these
     # coordinates are sent). Set your own town: name plus latitude/longitude.

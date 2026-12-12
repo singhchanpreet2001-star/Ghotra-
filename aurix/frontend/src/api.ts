@@ -324,6 +324,7 @@ export interface VoiceStatus {
   detail: string;
   speech_recognition: string;
   speech_recognition_punjabi: string;
+  last_recognition_seconds?: number | null;
   voices: Record<string, string>;
   listener: VoiceListener;
 }

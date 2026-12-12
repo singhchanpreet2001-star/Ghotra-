@@ -10,6 +10,7 @@ import {
   type TurnResult,
 } from "../api";
 import { core, textVoice, trackLevel } from "../core";
+import { SentenceSplitter } from "../speech";
 import { ApprovalCard } from "./ApprovalCard";
 import { Core, useCorePhase } from "./Core";
 
@@ -78,15 +79,15 @@ let audioCtx: AudioContext | null = null;
 
 /** Stop a reply that is being read aloud in the browser. */
 export function stopPlayback() {
+  speaker?.cancel();
+  speaker = null;
   playing?.audio.pause();
   playing?.done();
 }
 
-async function playReply(r: TurnResult) {
-  if (!r.reply || !r.language) return;
-  stopPlayback();
-  try {
-    const blob = await api.speak(r.reply, r.language);
+/** Play one spoken clip; resolves when it ends or is stopped. */
+function playBlob(blob: Blob): Promise<void> {
+  return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
     const audio = new Audio(url);
     audioCtx ??= new AudioContext();
@@ -99,15 +100,56 @@ async function playReply(r: TurnResult) {
       URL.revokeObjectURL(url);
       core.setLocal(null);
       if (playing?.audio === audio) playing = null;
+      resolve();
     };
     playing = { audio, done };
     audio.onended = done;
-    await audio.play();
+    audio.play().catch((e) => {
+      done();
+      reject(e);
+    });
+  });
+}
+
+async function playReply(r: TurnResult) {
+  if (!r.reply || !r.language) return;
+  stopPlayback();
+  try {
+    await playBlob(await api.speak(r.reply, r.language));
   } catch {
     core.setLocal(null);
     /* no voice for this language, or voice not ready: the text is on screen */
   }
 }
+
+/** Speaks a streamed reply sentence by sentence: the next sentence is synthesised while this one plays. */
+class SentenceSpeaker {
+  private split = new SentenceSplitter();
+  private chain: Promise<void> = Promise.resolve();
+  private cancelled = false;
+  spoke = false;
+  constructor(private language: string) {}
+  feed(piece: string) {
+    this.split.feed(piece).forEach((s) => this.say(s));
+  }
+  finish() {
+    this.split.flush().forEach((s) => this.say(s));
+  }
+  cancel() {
+    this.cancelled = true;
+  }
+  private say(sentence: string) {
+    this.spoke = true;
+    const clip = api.speak(sentence, this.language).catch(() => null); // starts now, in parallel
+    this.chain = this.chain.then(async () => {
+      const blob = await clip;
+      if (blob && !this.cancelled) await playBlob(blob).catch(() => undefined);
+    });
+  }
+}
+
+let speaker: SentenceSpeaker | null = null;
+let speakNext = false; // read the coming reply aloud; the speaker starts once the reply's language is known
 
 /** On the home screen the core is large; with the chat open it moves up and gets smaller, but stays in view. */
 function useCoreSize(big: boolean): number {
@@ -177,7 +219,13 @@ export function Conversation({
 
   const onEvent = useCallback((e: StreamEvent) => {
     // the core speaks the words as they arrive, and thinks again while a tool runs
-    if (e.type === "text") textVoice.feed(e.text);
+    if (e.type === "start" && speakNext) {
+      speakNext = false;
+      speaker = new SentenceSpeaker(e.language || "nl");
+    } else if (e.type === "text") {
+      textVoice.feed(e.text);
+      speaker?.feed(e.text);
+    }
     else if (e.type === "server_tool" || (e.type === "tool" && e.status === "running")) core.setLocal("thinking");
     setLive((l) => {
       const cur = l ?? { text: "", activity: [] };
@@ -193,7 +241,9 @@ export function Conversation({
   async function afterTurn(r: TurnResult) {
     if (core.get().phase === "writing") textVoice.finish();
     else core.setLocal(null);
-    if (speakReplies) {
+    if (speaker?.spoke) {
+      speaker.finish(); // the rest of the last sentence; the reply was already being read aloud
+    } else if (speakReplies) {
       textVoice.stop();
       playReply(r);
     }
@@ -210,6 +260,8 @@ export function Conversation({
     const text = (spoken ?? input).trim();
     if (!text || busy) return;
     stopPlayback();
+    // Spoken questions (or "read aloud" on) start talking after the first sentence of the answer.
+    speakNext = Boolean(speakReplies && voiceReady);
     core.setLocal("thinking");
     setBusy(true);
     setError(null);

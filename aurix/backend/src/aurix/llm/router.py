@@ -52,3 +52,12 @@ def choose_route(text: str, settings: Settings, forced_tier: str | None = None) 
         return Route("fast", models["fast"], EFFORT["fast"], "short conversational message")
     tier = settings.default_tier if settings.default_tier in TIERS else "standard"
     return Route(tier, models[tier], EFFORT[tier], "default tier")
+
+
+def voice_tier(text: str, settings: Settings) -> str | None:
+    """Tier for a spoken question: `voice_tier` (fast by default, so AURIX answers quickly), unless the
+    question is clearly heavy; then the normal routing decides. None = normal routing."""
+    tier = settings.voice_tier if settings.voice_tier in TIERS else None
+    if tier and choose_route(text, settings).tier == "deep":
+        return None
+    return tier

@@ -33,9 +33,12 @@ class VoiceReply:
     text: str
     language: str
     notice: str | None = None  # key into NOTICES, spoken after/instead of the text
+    spoken: bool = False  # the text was already said sentence by sentence while it streamed in
 
 
-Handler = Callable[[str, str], Awaitable[VoiceReply]]
+# handle(command, language) or, with stream_replies, handle(command, language, say) where `say(piece)` receives
+# the reply text as the model writes it
+Handler = Callable[..., Awaitable[VoiceReply]]
 
 
 @dataclass
@@ -62,7 +65,11 @@ class VoiceListener:
         stop_playback: Callable[[], None] | None = None,
         barge_in: bool = True,
         volume: float = 1.0,
+        stream_replies: bool = False,
+        silence_ms: int = 700,
     ) -> None:
+        self.stream_replies = stream_replies
+        self.silence_ms = silence_ms
         self.volume = min(1.0, max(0.1, volume))
         self.voice = voice
         self.handle = handle
@@ -106,7 +113,7 @@ class VoiceListener:
 
         loop = asyncio.get_running_loop()
         self._queue = asyncio.Queue(maxsize=400)
-        segmenter = Segmenter(StreamingVad())
+        segmenter = Segmenter(StreamingVad(), silence_ms=self.silence_ms)
 
         def callback(indata, frames, _time, _status) -> None:  # audio thread
             frame = indata[:, 0].copy()
@@ -260,9 +267,14 @@ class VoiceListener:
         self.status.phase, self.status.last_command = "thinking", command
         if self.on_event:
             await self.on_event("voice.command", {"language": transcript.language, "chars": len(command)})
-        reply = await self.handle(command, transcript.language)
+        if self.stream_replies and self.voice.can_speak(transcript.language):
+            reply, interrupted = await self._streamed(command, transcript.language)
+        else:
+            reply = await self.handle(command, transcript.language)
+            interrupted = False
         self._remember(command, reply)
-        interrupted = await self._speak_reply(reply)
+        if not interrupted:
+            interrupted = await self._speak_reply(reply)
         if interrupted:
             # stopped mid-sentence: listen for the new question straight away, no wake word needed
             await self._speak_audio(tone(), 22050)
@@ -275,12 +287,61 @@ class VoiceListener:
     def _remember(self, command: str, reply: VoiceReply) -> None:
         self.status.history = [*self.status.history[-9:], {"heard": command, "reply": reply.text[:300]}]
 
+    async def _streamed(self, command: str, language: str) -> tuple[VoiceReply, bool]:
+        """Run the turn while speaking each sentence as soon as it is written: synthesis of the next sentence
+        overlaps with playback of the current one. Returns the reply and whether the owner interrupted."""
+        from aurix.voice.tts import SentenceSplitter
+
+        splitter = SentenceSplitter()
+        sentences: asyncio.Queue[str | None] = asyncio.Queue()
+        audio: asyncio.Queue[tuple[np.ndarray, int] | None] = asyncio.Queue(maxsize=2)
+        said: list[str] = []
+        self._interrupted = False
+        self._speaking_lang = language
+
+        def say(piece: str) -> None:
+            for sentence in splitter.feed(piece):
+                sentences.put_nowait(sentence)
+
+        async def synth() -> None:
+            while (sentence := await sentences.get()) is not None:
+                if self._interrupted:
+                    continue
+                out = await self.voice.synthesize(sentence, language)
+                if out:
+                    said.append(sentence)
+                    await audio.put(out)
+            await audio.put(None)
+
+        async def play() -> None:
+            while (out := await audio.get()) is not None:
+                if self._interrupted:
+                    continue
+                self._speaking_text = " ".join(said)
+                await self._speak_audio(*out)
+
+        workers = [asyncio.create_task(synth()), asyncio.create_task(play())]
+        try:
+            reply = await self.handle(command, language, say)
+        finally:
+            for sentence in splitter.flush():
+                sentences.put_nowait(sentence)
+            if splitter.cut:
+                sentences.put_nowait(NOTICES["more"].get(language, NOTICES["more"]["en"]))
+            sentences.put_nowait(None)
+            await asyncio.gather(*workers, return_exceptions=True)
+        interrupted, self._interrupted = self._interrupted, False
+        self._speaking_text = ""
+        if said:
+            reply.spoken = True
+        return reply, interrupted
+
     async def _speak_reply(self, reply: VoiceReply) -> bool:
         """Speak the reply (and notice); True if it was interrupted."""
         lang = reply.language if self.voice.can_speak(reply.language) else None
         parts: list[tuple[np.ndarray, int]] = []
         notice_text = ""
-        if lang and reply.text:
+        if lang and reply.text and not reply.spoken:
             out = await self.voice.speech_for_reply(reply.text, lang)
             if out:
                 parts.append(out)
@@ -291,7 +352,7 @@ class VoiceListener:
                 out = await self.voice.synthesize(notice_text, notice_lang)
                 if out:
                     parts.append(out)
-        if not parts and reply.text:
+        if not parts and reply.text and not reply.spoken:
             # No voice for this language (e.g. Punjabi): say so in Dutch/English instead of staying silent.
             fallback = next((x for x in ("nl", "en") if self.voice.can_speak(x)), None)
             if fallback:

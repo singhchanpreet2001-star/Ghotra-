@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
@@ -80,8 +81,9 @@ def build_registry(settings: Settings, weather: WeatherService | None = None) ->
 VOICE_THREAD_MINUTES = 15
 
 
-async def voice_turn(app: FastAPI, text: str, language: str) -> VoiceReply:
-    """Run a spoken command as a normal turn, continuing the voice conversation if it is recent."""
+async def voice_turn(app: FastAPI, text: str, language: str, say: Callable[[str], None] | None = None) -> VoiceReply:
+    """Run a spoken command as a normal turn, continuing the voice conversation if it is recent. `say` receives
+    the reply text while the model writes it, so the listener can start speaking after the first sentence."""
     from datetime import UTC, datetime, timedelta
 
     from aurix.core.orchestrator import BudgetExceeded, ConversationBusy
@@ -98,8 +100,16 @@ async def voice_turn(app: FastAPI, text: str, language: str) -> VoiceReply:
                 updated = updated.replace(tzinfo=UTC)
             if conv is None or updated is None or datetime.now(UTC) - updated > timedelta(minutes=VOICE_THREAD_MINUTES):
                 cid = None
+    from aurix.llm.router import voice_tier
+
+    tier = voice_tier(text, app.state.settings)  # the quick model, unless the question is clearly heavy
+
+    async def emit(event: dict) -> None:
+        if say and event.get("type") == "text":
+            say(event.get("text") or "")
+
     try:
-        result = await orch.send(text, cid, spoken_language=language)
+        result = await orch.send(text, cid, tier=tier, emit=emit if say else None, spoken_language=language)
     except ConversationBusy:
         return VoiceReply("", language, notice="busy")
     except BudgetExceeded as e:
@@ -229,17 +239,20 @@ def create_app(
             stt_model_pa=settings.stt_model_pa,
             prefer=settings.voice_language,
             vocabulary=settings.stt_vocabulary,
+            beam=settings.stt_beam,
         )
         app.state.voice = vs
         app.state.voice_conversation = None
         app.state.listener = VoiceListener(
             vs,
-            lambda text, lang: voice_turn(app, text, lang),
+            lambda text, lang, say=None: voice_turn(app, text, lang, say),
             follow_up_seconds=settings.voice_follow_up_seconds,
             input_device=settings.voice_input_device,
             on_event=audit_event,
             barge_in=settings.voice_barge_in,
             volume=settings.voice_volume,
+            stream_replies=settings.voice_stream_replies,
+            silence_ms=settings.voice_silence_ms,
         )
         vs.start()
 

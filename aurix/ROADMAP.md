@@ -2,6 +2,19 @@
 
 Each milestone ends with an integrated, tested system and updated docs. Nothing is marked done until it has been run end to end.
 
+## North star (owner, 2026-12-12)
+> "Ik wil echt een assistent die alles voor mij kan doen: opzoeken, zelf opportuniteiten zoeken, mijn business
+> helpen. Echt een right hand, niet gewoon een random systeem."
+
+Every milestone is judged against this: AURIX should know the owner's business and goals, take initiative
+(find opportunities, follow up, prepare decisions) and carry work through to the end, while the owner keeps the
+final say on money, messages to others and anything irreversible (approval levels stay). Concretely this pulls
+forward, in M6: a **business profile** in memory (company, customers, fleet, goals, constraints) that every agent
+uses; a **proactive "kansen" agent** that scans on a schedule (tenders, subsidies, new customers, prices, news in
+the sector) and brings back a short list with sources and a suggested next step; a **daily/weekly briefing**
+(what changed, what needs a decision, what AURIX did); and a **follow-up loop** so started work is tracked until it
+is done.
+
 ## M0 – Architecture & foundation ✅ (2026-12-11)
 Specification analysis, environment assessment, architecture, technology choices, cost model, security model, repository structure, coding standards.
 
@@ -49,6 +62,7 @@ Part 2 ✅ (0.5.0, 2026-12-12; after the owner's first live test: "does not alwa
 - [x] Voice replies in the spoken language only, short and speakable (no repetition or translation into another language)
 - [x] Barge-in: say "AURIX" or "stop" (also "wacht", "stil", "ਬੱਸ") while AURIX speaks; ■ Stop button in the console; adjustable voice volume
 - [x] Living AURIX core in the console: animated neural sphere with a beating heart that shows idle / listening / heard "AURIX" / thinking / speaking and moves with the voice
+- [x] Faster voice: large-v3-turbo in one pass, answers spoken sentence by sentence while they are written, fast model for spoken questions (0.13.0)
 - [ ] Punjabi voice output (owner decision, OPEN_QUESTIONS #4)
 - [ ] Custom openWakeWord model, only if transcription-based wake detection proves too CPU-hungry or unreliable
 - **Exit test:** wake word false-accept rate measured over 24 h of background audio; end-to-end latency measured.
@@ -77,7 +91,10 @@ Owner's choices (2026-12-12): always-on machine decided later; remote access via
 - [x] Passkey (WebAuthn) login and per-device sessions; passkey as second factor for Level 3 (0.12.0)
 - [ ] Migration to the always-on machine (once chosen)
 
-## M6 – Finance, business & home
+## M6 – Right hand for the business, finance & home
+- Business profile in memory, filled in once with the owner (OPEN_QUESTIONS) and kept up to date
+- Opportunity agent ("Kansen"): scheduled scans for tenders, subsidies, customers, prices and sector news; short list with sources + suggested next step; nothing is sent to anyone without approval
+- Daily/weekly briefing and a follow-up list of open work
 - Financial agent: statement import, cash-flow, forecasts, scenarios; Belgian tax research with citations
 - Read-only connector to Ghotra TMS (orders, invoices) for business analysis
 - Home Assistant integration with per-entity permission levels

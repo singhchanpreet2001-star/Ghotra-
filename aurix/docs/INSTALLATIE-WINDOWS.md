@@ -162,7 +162,7 @@ Start daarna AURIX opnieuw (`cd ..\backend` en `aurix-server`). Je gesprekken en
 
 ## Spraak ("AURIX, …")
 
-De eerste keer dat AURIX start met spraak, downloadt het de spraakmodellen (ongeveer 0,6 GB). Op de pagina **System** staat bij **Voice** dan "loading"; daarna "Ready". De eerste keer dat je Punjabi spreekt komt er nog ongeveer 1,5 GB bij (het Punjabi-model); dat eerste antwoord duurt dus lang.
+De eerste keer dat AURIX start met spraak, downloadt het de spraakmodellen (ongeveer 1,7 GB; vanaf versie 0.13 is het herkenningsmodel groter, zodat AURIX Nederlands en Vlaams veel beter verstaat). Op de pagina **System** staat bij **Voice** dan "loading"; daarna "Ready". De eerste keer dat je Punjabi spreekt komt er nog ongeveer 1,5 GB bij (het Punjabi-model); dat eerste antwoord duurt dus lang.
 
 - **🎤 (naast het tekstvak):** klik, praat, klik nog eens. Je browser vraagt de eerste keer om de microfoon: kies **Toestaan**.
 - **🔊:** AURIX leest zijn antwoorden voor (Nederlands en Engels; Punjabi verschijnt als tekst).
@@ -174,6 +174,8 @@ De eerste keer dat AURIX start met spraak, downloadt het de spraakmodellen (onge
 **Onderbreken:** zeg "stop" of "AURIX" terwijl AURIX praat (ook "wacht" of "stil"), of klik op **■ Stop** in de console. Hij zwijgt meteen, piept, en luistert naar je nieuwe vraag zonder dat je "AURIX" hoeft te zeggen. Spreek wat luider dan de luidsprekers; lukt het slecht, zet dan in `.env` `AURIX_VOICE_VOLUME=0.6` (zachter) of gebruik een koptelefoon.
 
 **De levende kern:** het bolletje in de console laat zien wat AURIX doet: rustig ademend (klaar), blauw golvend (luistert), goud (hoorde "AURIX"), paars met vonkjes (denkt na), meebewegend met zijn stem (spreekt).
+
+**Sneller antwoorden:** AURIX begint te praten zodra de eerste zin van zijn antwoord klaar is, en gebruikt voor gesproken vragen het snelle model (grote opdrachten zoals onderzoek krijgen nog altijd het grote model). Is je laptop te traag voor het grote herkenningsmodel (meer dan ±5 seconden voor je zin op het scherm staat), zet dan in `.env` `AURIX_STT_MODEL=small`: sneller, maar het verstaat je minder goed. Knipt AURIX je af als je even nadenkt midden in een zin, zet dan `AURIX_VOICE_SILENCE_MS=900`.
 
 **Beter verstaan:** zet in `.env` de namen en woorden die je vaak zegt, met komma's ertussen, bijvoorbeeld `AURIX_STT_VOCABULARY=Antwerpen, vrachtwagen, Peeters`. `AURIX_VOICE_LANGUAGE=nl` zorgt dat AURIX bij twijfel Nederlands kiest (en dus ook in het Nederlands antwoordt). Herstart daarna `aurix-server`.
 

@@ -2,6 +2,15 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.13.0] – 2026-12-12 — Faster voice that understands Dutch better
+
+### Changed
+- **Speech recognition** now uses Whisper `large-v3-turbo` locally (was `small`): far fewer mistakes in Dutch and Flemish. About 1.6 GB, downloaded once on the first start with voice; audio still never leaves the laptop. `AURIX_STT_MODEL=small` brings back the old, lighter model.
+- **One recognition pass** instead of two: Whisper detects the language on the same pass that writes the text; a second pass only when AURIX's language choice (Dutch wins when in doubt) differs from Whisper's. Greedy decoding by default (`AURIX_STT_BEAM=1`).
+- **AURIX starts talking after the first sentence**: the answer is spoken sentence by sentence while the model is still writing (hands-free and in the console with 🔊), and the next sentence is prepared while the current one plays. `AURIX_VOICE_STREAM_REPLIES`.
+- **Spoken questions use the fast model** (`AURIX_VOICE_TIER=fast`); research, analysis and long dictation still get the bigger model. Typed messages are unchanged.
+- The end of a spoken sentence is detected after 600 ms of quiet (was 700 ms), `AURIX_VOICE_SILENCE_MS`.
+
 ## [0.12.1] – 2026-12-12 — Pair your phone with a code
 
 ### Added

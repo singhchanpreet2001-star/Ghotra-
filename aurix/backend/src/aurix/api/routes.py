@@ -241,11 +241,20 @@ class ChatIn(BaseModel):
     spoken_language: Literal["nl", "en", "pa"] | None = None
 
 
+def _tier(body: ChatIn, request: Request) -> str | None:
+    """The owner's choice; for a spoken message without one, the quick voice tier (heavy questions escalate)."""
+    if body.tier or not body.spoken_language:
+        return body.tier
+    from aurix.llm.router import voice_tier
+
+    return voice_tier(body.message, request.app.state.settings)
+
+
 @owner.post("/chat")
 async def chat(body: ChatIn, request: Request) -> dict[str, Any]:
     try:
         r = await request.app.state.orchestrator.send(
-            body.message, body.conversation_id, body.tier, spoken_language=body.spoken_language
+            body.message, body.conversation_id, _tier(body, request), spoken_language=body.spoken_language
         )
     except Exception as e:
         raise _errors(e) from e
@@ -258,7 +267,7 @@ async def chat_stream(body: ChatIn, request: Request) -> StreamingResponse:
     orch = request.app.state.orchestrator
     return _stream(
         lambda emit: orch.send(
-            body.message, body.conversation_id, body.tier, emit=emit, spoken_language=body.spoken_language
+            body.message, body.conversation_id, _tier(body, request), emit=emit, spoken_language=body.spoken_language
         )
     )
 

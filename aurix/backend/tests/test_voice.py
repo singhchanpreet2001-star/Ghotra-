@@ -280,8 +280,11 @@ def test_voice_turn_uses_one_conversation(settings: Settings, provider: Scripted
     provider.reply("Het is twaalf uur.").tool_call("workspace_write", {"path": "a.md", "content": "x"}, text="Ok.")
     with _client(settings, provider, voice) as c:
         app = c.app
-        r1 = c.portal.call(voice_turn, app, "Hoe laat is het nu ongeveer?", "nl")
+        pieces: list[str] = []
+        r1 = c.portal.call(voice_turn, app, "Hoe laat is het nu ongeveer?", "nl", pieces.append)
         assert r1 == VoiceReply("Het is twaalf uur.", "nl")
+        assert "".join(pieces) == "Het is twaalf uur." and len(pieces) == 2  # streamed to the listener
+        assert provider.requests[-1].model == settings.model_fast  # spoken: the quick model
         r2 = c.portal.call(voice_turn, app, "Bewaar dat in een bestand alsjeblieft", "nl")
         assert r2.notice == "approval"
         convs = c.get("/api/conversations").json()
@@ -456,10 +459,95 @@ def test_preferred_language_and_vocabulary() -> None:
             return [type("S", (), {"text": "AURIX, bel Jan Peeters"})()], None
 
     stt._m, stt.punjabi_model = Model(), ""
-    stt.hotwords = "AURIX Jan Peeters"
+    stt.hotwords, stt.beam = "AURIX Jan Peeters", 1
     t = stt.transcribe(np.zeros(16000, np.float32), language="nl")
     assert t.text == "AURIX, bel Jan Peeters" and Model.kw["hotwords"] == "AURIX Jan Peeters"
-    assert Model.kw["beam_size"] == 5
+    assert Model.kw["beam_size"] == 1
+
+
+def test_language_detection_and_text_in_one_pass() -> None:
+    """Without a known language, Whisper detects and transcribes in one call; only when AURIX's choice differs
+    from Whisper's (Dutch sentence that sounded English) is the sentence decoded again, as Dutch."""
+    from aurix.voice.stt import SpeechToText
+
+    calls: list[str | None] = []
+
+    class Model:
+        def __init__(self, detected: str, probs: list[tuple[str, float]]) -> None:
+            self.info = type(
+                "I", (), {"language": detected, "language_probability": probs[0][1], "all_language_probs": probs}
+            )()
+
+        def transcribe(self, audio, language=None, **kw):
+            calls.append(language)
+            text = "AURIX, hoe laat is het" if language in (None, "nl") else "Aurix, how late is it"
+            return iter([type("S", (), {"text": text})()]), self.info
+
+    stt = SpeechToText.__new__(SpeechToText)
+    stt.prefer, stt.punjabi_model, stt.hotwords, stt.beam = "nl", "", "AURIX", 1
+    stt._m = Model("nl", [("nl", 0.8), ("en", 0.15)])
+    t = stt.transcribe(np.zeros(16000, np.float32))
+    assert (t.language, t.text, calls) == ("nl", "AURIX, hoe laat is het", [None])
+
+    calls.clear()
+    stt._m = Model("en", [("en", 0.55), ("nl", 0.4)])  # not twice as likely: stays Dutch, decoded again
+    t = stt.transcribe(np.zeros(16000, np.float32))
+    assert (t.language, calls) == ("nl", [None, "nl"])
+
+
+def test_sentence_splitter_streams_speakable_sentences() -> None:
+    from aurix.voice.tts import SentenceSplitter
+
+    sp = SentenceSplitter(max_chars=120)
+    out = []
+    for piece in [
+        "Het is ",
+        "twaalf uur. Mor",
+        "gen wordt het **zonnig**! Zie ",
+        "[KMI](https://kmi.be) ",
+        "```py\nx=1\n",
+        "```\nKlaar",
+    ]:
+        out += sp.feed(piece)
+    assert out == ["Het is twaalf uur.", "Morgen wordt het zonnig!"]
+    out += sp.flush()
+    assert out[-1] == "Zie KMI Klaar" and not sp.cut
+    long = SentenceSplitter(max_chars=40)
+    said = long.feed("Dit is de eerste zin van het antwoord. En dit is de tweede, veel langere zin. ")
+    assert said == ["Dit is de eerste zin van het antwoord."] and long.cut
+    assert SentenceSplitter().feed("Ja. Dat klopt helemaal, Chanpreet. ") == ["Ja. Dat klopt helemaal, Chanpreet."]
+
+
+async def test_listener_speaks_while_the_reply_streams() -> None:
+    """With stream_replies the first sentence is said before the turn has finished."""
+    voice, _, tts = _voice([("AURIX, vertel iets", "nl")])
+    finished = asyncio.Event()
+    heard_before_end: list[int] = []
+    played: list[int] = []
+
+    async def handle(text: str, lang: str, say=None) -> VoiceReply:
+        say("Eerste zin van het antwoord. ")
+        await asyncio.sleep(0.05)
+        heard_before_end.append(len(played))
+        say("Tweede zin")
+        finished.set()
+        return VoiceReply("Eerste zin van het antwoord. Tweede zin", "nl", notice="approval")
+
+    lis = VoiceListener(voice, handle, play=lambda a, r: played.append(r), stream_replies=True)
+    reply = await lis.process(np.zeros(16000, np.float32))
+    assert reply is not None and reply.spoken and finished.is_set()
+    assert heard_before_end == [1]  # the first sentence was already played while the model was still writing
+    spoken = [t for _, t in tts.spoken]
+    assert spoken[:2] == ["Eerste zin van het antwoord.", "Tweede zin"]
+    assert len(spoken) == 3  # then the approval notice, once; the text is not said a second time
+
+
+def test_voice_tier_is_fast_unless_heavy(settings: Settings) -> None:
+    from aurix.llm.router import voice_tier
+
+    assert voice_tier("Hoe laat is het in Toronto?", settings) == "fast"
+    assert voice_tier("Onderzoek en vergelijk de belasting op mijn beleggingen in België", settings) is None
+    assert voice_tier("Hoe laat is het?", settings.model_copy(update={"voice_tier": "auto"})) is None
 
 
 async def test_announce_reminder_aloud() -> None:

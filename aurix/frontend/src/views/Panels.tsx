@@ -344,7 +344,10 @@ function Voice() {
       <h2>Spraak</h2>
       <div className="card">
         {v.state === "ready" ? (
-          <p className="ok">Ready · speech recognition {v.speech_recognition} (Punjabi: {v.speech_recognition_punjabi})</p>
+          <p className="ok">
+            Ready · speech recognition {v.speech_recognition} (Punjabi: {v.speech_recognition_punjabi})
+            {v.last_recognition_seconds != null && <> · laatste zin herkend in {v.last_recognition_seconds} s</>}
+          </p>
         ) : (
           <p className="warn">Voice is {v.state}{v.detail ? `: ${v.detail}` : ""}</p>
         )}

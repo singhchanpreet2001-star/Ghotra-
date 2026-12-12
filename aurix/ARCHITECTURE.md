@@ -138,11 +138,12 @@ Streaming: the provider takes an optional event sink; with it, the Anthropic ada
 The listener runs inside Core (ADR 0006):
 
 ```
-mic -> Silero VAD -> utterance -> faster-whisper small (local; Punjabi -> Punjabi-trained Whisper)
-    -> starts with "AURIX"? (fuzzy) -> command -> orchestrator (voice conversation) -> reply
-    -> Piper (nl_BE / en_GB, local; Punjabi: text only for now) -> speaker
+mic -> Silero VAD -> utterance -> faster-whisper large-v3-turbo, one pass (local; Punjabi -> Punjabi-trained Whisper)
+    -> starts with "AURIX"? (fuzzy) -> command -> orchestrator (voice conversation, fast tier unless heavy)
+    -> reply streamed sentence by sentence -> Piper (nl_BE / en_GB, local; Punjabi: text only for now) -> speaker
 ```
-While AURIX thinks or speaks the microphone is ignored. Push-to-talk and "read aloud" in the console use the same
+Speaking starts after the first sentence; the next sentence is synthesised while the current one plays (0.13.0,
+ADR 0010). While AURIX thinks the microphone is ignored; while it speaks only "stop"/"AURIX" is listened for. Push-to-talk and "read aloud" in the console use the same
 service through `/api/voice/transcribe` and `/api/voice/speak`. Audio never leaves the machine and is not stored;
 only the recognised text enters the conversation (and from there, like any message, goes to the model provider).
 
