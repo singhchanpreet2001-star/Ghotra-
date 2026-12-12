@@ -48,3 +48,22 @@ def find_wake(text: str) -> tuple[bool, str]:
         if _fold(w) not in _FILLERS:
             return False, text.strip()
     return False, text.strip()
+
+
+# Words that stop AURIX while it speaks (barge-in), in Dutch, English and Punjabi.
+STOP_WORDS = {"stop", "stoppen", "stopp", "stil", "wacht", "genoeg", "halt", "basta", "shush", "quiet", "enough",
+              "ਬੱਸ", "ਬਸ", "ਰੁਕੋ", "ਰੁਕ", "ਚੁੱਪ"}  # fmt: skip
+
+
+def is_interruption(heard: str, speaking: str) -> bool:
+    """While AURIX speaks, the microphone also hears AURIX itself. An interruption is "AURIX" or a stop word
+    heard anywhere in a short window, unless that word is in what AURIX is saying (then it is its own echo)."""
+    spoken = {_fold(w) for w in _words(speaking)}
+    spoken_wake = any(is_wake_word(w) for w in _words(speaking))
+    for w in _words(heard):
+        f = _fold(w)
+        if is_wake_word(w) and not spoken_wake:
+            return True
+        if f in STOP_WORDS and f not in spoken:
+            return True
+    return False

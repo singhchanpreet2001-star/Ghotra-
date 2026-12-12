@@ -2,6 +2,17 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.5.0] – 2026-12-12 — Milestone M3, part 2: better voice, interrupting, living core
+
+### Added
+- Interrupt AURIX while it speaks: say "AURIX" or "stop" (also "wacht", "stil", "genoeg", "ਬੱਸ"); it stops at once and listens for your new question without the wake word. Its own voice is not mistaken for you (a word that is in its own sentence is ignored). ■ Stop button in the console; `POST /api/voice/stop`.
+- Living AURIX core in the console: a turning sphere of neurons around a beating heart of light — calm and breathing when idle, cyan and rippling with your voice when listening, gold when it heard "AURIX", violet with sparks when thinking, swelling with its own voice when speaking. Also in the sidebar and on the System page. `GET /api/voice/state` (phase and loudness).
+- Settings: `AURIX_VOICE_LANGUAGE` (your main language, default nl), `AURIX_STT_VOCABULARY` (names and words you use), `AURIX_VOICE_VOLUME`, `AURIX_VOICE_BARGE_IN`.
+
+### Changed
+- Dutch recognition: beam search (fewer errors, measured 41% → 34% word errors on generated speech).
+- Spoken turns (hands-free and 🎤) keep the language you spoke: Dutch stays Dutch even when the recogniser hesitates, and the reply is in that one language only — short, without lists or links, never repeated in English.
+
 ## [0.4.0] – 2026-12-12 — Milestone M3, part 1: voice
 
 ### Added

@@ -70,7 +70,7 @@ async def voice_turn(app: FastAPI, text: str, language: str) -> VoiceReply:
             if conv is None or updated is None or datetime.now(UTC) - updated > timedelta(minutes=VOICE_THREAD_MINUTES):
                 cid = None
     try:
-        result = await orch.send(text, cid)
+        result = await orch.send(text, cid, spoken_language=language)
     except ConversationBusy:
         return VoiceReply("", language, notice="busy")
     except BudgetExceeded as e:
@@ -82,7 +82,7 @@ async def voice_turn(app: FastAPI, text: str, language: str) -> VoiceReply:
                 conv.title = "🎙 " + conv.title
                 await s.commit()
     app.state.voice_conversation = result.conversation_id
-    lang = result.language or language
+    lang = language if language in ("nl", "en", "pa") else (result.language or "nl")
     if result.state == "awaiting_approval":
         return VoiceReply(result.reply or "", lang, notice="approval")
     if result.reply is None and result.notice:
@@ -142,6 +142,8 @@ def create_app(
             settings.voice_cache_dir,
             enabled=settings.voice_enabled,
             stt_model_pa=settings.stt_model_pa,
+            prefer=settings.voice_language,
+            vocabulary=settings.stt_vocabulary,
         )
         app.state.voice = vs
         app.state.voice_conversation = None
@@ -151,6 +153,8 @@ def create_app(
             follow_up_seconds=settings.voice_follow_up_seconds,
             input_device=settings.voice_input_device,
             on_event=audit_event,
+            barge_in=settings.voice_barge_in,
+            volume=settings.voice_volume,
         )
         vs.start()
 

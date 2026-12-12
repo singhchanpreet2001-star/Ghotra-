@@ -46,5 +46,24 @@ a custom-trained openWakeWord model.
 ## Consequences
 * Extra install: `pip install -e ".[voice]"`; downloads ~0.6 GB (Whisper small + two voices), plus ~1.5 GB the
   first time Punjabi is spoken.
-* Not done yet: barge-in (interrupting AURIX while it speaks), a measured false-wake rate over a day of background
-  audio, and a Punjabi voice. A separate always-on voice node remains possible for M5.
+* Not done yet: a measured false-wake rate over a day of background audio, and a Punjabi voice.
+
+## Update 0.5.0 (after the first live test)
+* **Recognition:** compared on 60 generated Dutch commands (3 Piper voices, clean and with noise at 15 dB SNR) on
+  this environment's 4-core CPU: `small` greedy 41% word errors at 2.4 s per command, `small` beam 5 34% at 2.7 s,
+  `large-v3-turbo` 30% at 11.8 s. Beam 5 is the default; turbo stays an option (`AURIX_STT_MODEL`) for a fast PC.
+  The error rates are pessimistic: numbers written as digits count as errors and one test voice (nl_NL mls) was
+  hard to understand even alone. Punjabi stays at beam 1 to keep it near 8 s.
+* **Language:** Whisper sometimes labels a Dutch sentence starting with "AURIX" as English, and the reply then came
+  in English. The owner's language (`AURIX_VOICE_LANGUAGE`, default nl) now wins unless another language is at
+  least twice as likely, and a voice turn passes the recogniser's language to the orchestrator (instead of a
+  text guess on a flawed transcript) with an instruction: one language only, never repeat or translate, short,
+  no lists or links.
+* **Barge-in:** while AURIX speaks, the last 2 s of microphone audio are transcribed every 0.6 s (general model,
+  beam 1) and checked for "AURIX" or a stop word that is not in AURIX's own sentence (its echo). Measured on a
+  simulated laptop (AURIX's voice through a room with 45 ms delay and reverberation at 0.3-0.6 of full scale,
+  owner's voice on top): with an intelligible voice "AURIX, stop" / "Stop" / "Wacht even" / "AURIX" were caught
+  8/8; AURIX's own voice alone triggered 0 of 39 windows. Reference-based echo suppression was tried and dropped:
+  it caught no more and caused 4/39 false stops. A "AURIX, stop" initial prompt was also dropped (8/36 false).
+  Speaking louder than the laptop's speakers, a softer `AURIX_VOICE_VOLUME` or a headset make it more reliable; the
+  ■ Stop button always works. A separate always-on voice node remains possible for M5.

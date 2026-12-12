@@ -17,7 +17,7 @@ from aurix.voice.listener import VoiceListener, VoiceReply
 from aurix.voice.service import VoiceService
 from aurix.voice.stt import Transcript
 from aurix.voice.tts import speakable, voice_path
-from aurix.voice.wake import find_wake
+from aurix.voice.wake import find_wake, is_interruption
 
 from .conftest import TOKEN, ScriptedProvider
 
@@ -117,6 +117,11 @@ class FakeSTT:
     def __init__(self, heard: list[tuple[str, str]]) -> None:
         self.heard = list(heard)
         self.calls = 0
+
+    quick_text = ""
+
+    def quick(self, audio, language) -> str:
+        return self.quick_text
 
     def transcribe(self, audio, language=None) -> Transcript:
         self.calls += 1
@@ -318,6 +323,21 @@ async def test_real_voice_pipeline(tmp_path: Path) -> None:
             content += expect in command.lower()
         assert content >= 2, said
 
+    # barge-in: AURIX speaks (its own voice reaches the microphone at half volume); someone says "AURIX, stop"
+    from aurix.voice.wake import is_interruption
+
+    reply = (
+        "Morgen wordt het in Antwerpen zonnig met ongeveer achttien graden, en in de namiddag kan er een bui vallen."
+    )
+    echo = resample(*tts.synthesize(reply, "nl")) * 0.5
+    owner = resample(*tts.synthesize("Aurix, stop!", "en"))
+    window = echo[16000:48000].copy()
+    window[4000 : 4000 + len(owner)] += owner[:28000]
+    assert is_interruption(stt.quick(window, "nl"), reply)
+    assert not any(
+        is_interruption(stt.quick(echo[i : i + 32000], "nl"), reply) for i in range(0, len(echo) - 32000, 9600)
+    )
+
 
 def test_wake_word_recovered_from_the_start() -> None:
     """When the full transcript lost "AURIX", a second look at the first 1.5 s puts it back; nothing is added
@@ -342,3 +362,101 @@ def test_wake_word_recovered_from_the_start() -> None:
     stt._m = Model("unused")
     assert stt._recover_wake(audio, "AURIX, hoe laat is het?") == "AURIX, hoe laat is het?"
     assert stt._m.calls == []
+
+
+@pytest.mark.parametrize(
+    ("heard", "speaking", "stop"),
+    [
+        ("Aurix, stop.", "Het is twaalf uur en de zon schijnt.", True),
+        ("het is twaalf uur en de", "Het is twaalf uur en de zon schijnt.", False),  # its own echo
+        ("wacht even", "Het is twaalf uur.", True),
+        ("druk op stop", "Druk op stop om de opname te beëindigen.", False),  # "stop" is in its own sentence
+        ("ik ben aurix", "Ik ben AURIX, je assistent.", False),
+        ("Aurix stop", "Ik ben AURIX, je assistent.", True),
+        ("ਬੱਸ ਕਰੋ", "Het is twaalf uur.", True),
+        ("de zon schijnt", "Het is twaalf uur en de zon schijnt.", False),
+    ],
+)
+def test_interruption_words_and_echo(heard: str, speaking: str, stop: bool) -> None:
+    assert is_interruption(heard, speaking) is stop
+
+
+async def test_barge_in_stops_speech_and_listens_without_wake_word() -> None:
+    import threading
+
+    voice, stt, _ = _voice([("Aurix, vertel een lang verhaal", "nl"), ("nee, hoe laat is het", "nl")])
+    stopped = threading.Event()
+    played: list[int] = []
+
+    def play(audio, rate) -> None:  # blocks like a speaker until stopped (or 5 s)
+        played.append(rate)
+        if len(played) == 1:  # the reply; the beep after it returns at once
+            stopped.wait(5)
+
+    commands: list[str] = []
+
+    async def handle(text: str, lang: str) -> VoiceReply:
+        commands.append(text)
+        return VoiceReply("Er was eens een koning die heel lang regeerde.", "nl")
+
+    lis = VoiceListener(voice, handle, play=play, stop_playback=stopped.set)
+    task = asyncio.create_task(lis.process(np.zeros(1600, dtype=np.float32)))
+    for _ in range(200):
+        if lis.status.phase == "speaking":
+            break
+        await asyncio.sleep(0.01)
+    # the microphone hears "AURIX, stop" over AURIX's own voice
+    stt.quick_text = "Aurix, stop"
+    await lis._barge_check(np.full(16000, 0.1, dtype=np.float32))
+    await asyncio.wait_for(task, 2)
+    assert lis.status.interruptions == 1 and lis.status.phase == "awake"
+    stt.quick_text = ""
+    stopped.clear()
+    await lis.process(np.zeros(1600, dtype=np.float32))  # no wake word needed now
+    assert commands == ["vertel een lang verhaal", "nee, hoe laat is het"]
+
+
+async def test_barge_in_ignores_echo_and_silence() -> None:
+    voice, stt, _ = _voice([])
+    lis = VoiceListener(voice, lambda t, lang: None, play=lambda a, r: None)  # type: ignore[arg-type,return-value]
+    lis.status.phase, lis._speaking_text = "speaking", "Het weer in Antwerpen is zonnig."
+    stt.quick_text = "het weer in antwerpen is"
+    await lis._barge_check(np.full(16000, 0.1, dtype=np.float32))
+    stt.quick_text = "stop"
+    await lis._barge_check(np.zeros(16000, dtype=np.float32))  # silence: not even transcribed
+    assert lis.status.interruptions == 0
+    assert lis.interrupt() and lis.status.interruptions == 1  # the console's Stop button
+
+
+def test_voice_state_and_stop_api(settings: Settings, provider: ScriptedProvider) -> None:
+    voice, _, _ = _voice([])
+    with _client(settings, provider, voice) as c:
+        r = c.get("/api/voice/state")
+        assert r.status_code == 200 and r.json() == {"phase": "off", "level": 0.0, "listening": False}
+        assert c.post("/api/voice/stop").json() == {"stopped": False}
+        assert c.get("/api/voice/state", headers={"Authorization": "Bearer wrong"}).status_code == 401
+
+
+def test_preferred_language_and_vocabulary() -> None:
+    """A Dutch sentence starting with the English-sounding "AURIX" stays Dutch unless English is clearly more
+    likely; the owner's own words are given to the recogniser."""
+    from aurix.voice.stt import SpeechToText
+
+    stt = SpeechToText.__new__(SpeechToText)
+    stt.prefer = "nl"
+    assert stt._choose({"nl": 0.35, "en": 0.6, "pa": 0.0}) == "nl"
+    assert stt._choose({"nl": 0.1, "en": 0.85}) == "en"
+    assert stt._choose({"nl": 0.05, "hi": 0.0, "pa": 0.9}) == "pa"
+
+    class Model:
+        kw: dict = {}
+
+        def transcribe(self, audio, **kw):
+            Model.kw = kw
+            return [type("S", (), {"text": "AURIX, bel Jan Peeters"})()], None
+
+    stt._m, stt.punjabi_model = Model(), ""
+    stt.hotwords = "AURIX Jan Peeters"
+    t = stt.transcribe(np.zeros(16000, np.float32), language="nl")
+    assert t.text == "AURIX, bel Jan Peeters" and Model.kw["hotwords"] == "AURIX Jan Peeters"
+    assert Model.kw["beam_size"] == 5

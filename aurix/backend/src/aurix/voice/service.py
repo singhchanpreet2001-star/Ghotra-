@@ -55,7 +55,10 @@ class VoiceService:
         stt: Any = None,
         tts: Any = None,
         stt_model_pa: str = "",
+        prefer: str = "nl",
+        vocabulary: str = "",
     ) -> None:
+        self.prefer, self.vocabulary = prefer, vocabulary
         self.stt_model = stt_model
         self.stt_model_pa = stt_model_pa
         self.voices = {k: v for k, v in voices.items() if v}
@@ -81,7 +84,15 @@ class VoiceService:
 
             self.tts = TextToSpeech(self.voices, self.cache_dir)
             await asyncio.to_thread(self.tts.preload)
-            self.stt = await asyncio.to_thread(SpeechToText, self.stt_model, self.cache_dir, "int8", self.stt_model_pa)
+            self.stt = await asyncio.to_thread(
+                SpeechToText,
+                self.stt_model,
+                self.cache_dir,
+                "int8",
+                self.stt_model_pa,
+                self.prefer,
+                self.vocabulary,
+            )
             self.state, self.detail = "ready", ""
             log.info("voice ready (speech recognition %s, voices %s)", self.stt_model, self.voices)
         except ImportError:
@@ -104,6 +115,13 @@ class VoiceService:
             raise RuntimeError(f"voice is {self.state}" + (f": {self.detail}" if self.detail else ""))
         async with self._lock:
             return await asyncio.to_thread(self.stt.transcribe, audio, language)
+
+    async def quick(self, audio: np.ndarray, language: str) -> str:
+        """Short-window check used for barge-in; skipped (empty) if a full recognition is running."""
+        if not self.ready or self._lock.locked():
+            return ""
+        async with self._lock:
+            return await asyncio.to_thread(self.stt.quick, audio, language)
 
     async def synthesize(self, text: str, language: str) -> tuple[np.ndarray, int] | None:
         if not self.can_speak(language):

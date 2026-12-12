@@ -141,6 +141,7 @@ export interface VoiceListener {
   last_heard: string | null;
   last_command: string | null;
   error: string | null;
+  interruptions: number;
   history: { heard: string; reply: string }[];
 }
 
@@ -256,8 +257,13 @@ export const api = {
   cancel: (id: string) => call<TurnResult>("POST", `/api/conversations/${id}/cancel`),
   deleteConversation: (id: string) => call<unknown>("DELETE", `/api/conversations/${id}`),
   approvals: (status = "pending") => call<Approval[]>("GET", `/api/approvals?status=${status}`),
-  chatStream: (message: string, onEvent: (e: StreamEvent) => void, conversation_id?: string, tier?: Tier) =>
-    stream("/api/chat/stream", { message, conversation_id, tier }, onEvent),
+  chatStream: (
+    message: string,
+    onEvent: (e: StreamEvent) => void,
+    conversation_id?: string,
+    tier?: Tier,
+    spoken_language?: string,
+  ) => stream("/api/chat/stream", { message, conversation_id, tier, spoken_language }, onEvent),
   decide: (id: string, approve: boolean, confirmation?: string, note?: string) =>
     call<TurnResult>("POST", `/api/approvals/${id}/decision`, { approve, confirmation, note }),
   decideStream: (
@@ -290,6 +296,7 @@ export const api = {
   deleteMemory: (id: string) => call<unknown>("DELETE", `/api/memory/${id}`),
   voice: () => call<VoiceStatus>("GET", "/api/voice"),
   listen: (on: boolean) => call<VoiceListener>("POST", "/api/voice/listen", { on }),
+  stopSpeaking: () => call<{ stopped: boolean }>("POST", "/api/voice/stop"),
   transcribe: async (audio: Blob) => {
     const form = new FormData();
     form.append("file", audio, "recording.webm");

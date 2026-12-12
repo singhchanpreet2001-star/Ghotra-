@@ -23,9 +23,21 @@ class Transcript:
 
 
 class SpeechToText:
-    def __init__(self, model_size: str, cache_dir: Path, compute_type: str = "int8", punjabi_model: str = "") -> None:
+    def __init__(
+        self,
+        model_size: str,
+        cache_dir: Path,
+        compute_type: str = "int8",
+        punjabi_model: str = "",
+        prefer: str = "nl",
+        vocabulary: str = "",
+    ) -> None:
         from faster_whisper import WhisperModel
 
+        self.prefer = prefer if prefer in LANGS else "nl"
+        # "AURIX" plus the owner's own names and words, spelled the way they should come out
+        words = [w.strip() for w in vocabulary.split(",") if w.strip()]
+        self.hotwords = " ".join(["AURIX", *words])
         cache_dir.mkdir(parents=True, exist_ok=True)
         self.model_size = model_size
         self.cache_dir, self.compute_type = cache_dir, compute_type
@@ -51,25 +63,47 @@ class SpeechToText:
             _, _, all_probs = self._m.detect_language(audio)
             scores = dict(all_probs)
             scores["pa"] = max(scores.get("pa", 0.0), *(scores.get(x, 0.0) for x in _NEAR_PUNJABI))
-            language = max(LANGS, key=lambda lang: scores.get(lang, 0.0))
+            language = self._choose(scores)
             prob = scores.get(language, 0.0)
         if language == "pa" and self.punjabi_model:
             # The general model is poor at Punjabi (and slow on it: repeated fallbacks). Use it only for the wake
             # word at the start, an English-sounding name, then let the Punjabi model do the sentence.
-            head = self._text(self._m, audio[: int(2.5 * SAMPLE_RATE)], "en", hotwords="AURIX", fallback=False)
+            head = self._text(self._m, audio[: int(2.5 * SAMPLE_RATE)], "en", hotwords="AURIX", fallback=False, beam=1)
             text = self._punjabi_text(audio, head)
         else:
             # "AURIX" as a hotword makes the recogniser spell the wake word consistently.
-            text = self._text(self._m, audio, language, hotwords="AURIX")
+            text = self._text(self._m, audio, language, hotwords=self.hotwords)
             text = self._recover_wake(audio, text)
         return Transcript(text=text, language=language, probability=round(prob, 3), seconds=round(seconds, 2))
 
+    def quick(self, audio: np.ndarray, language: str) -> str:
+        """Fast check of a short window (barge-in while AURIX speaks): general model, no fallbacks, no
+        language detection, no Punjabi model."""
+        lang = language if language in ("nl", "en") else "en"
+        return self._text(self._m, audio, lang, hotwords="AURIX stop", fallback=False, beam=1)
+
+    def _choose(self, scores: dict[str, float]) -> str:
+        """Most likely of nl/en/pa, but the owner's usual language wins unless another is at least twice as
+        likely: a Dutch sentence that starts with the English-sounding "AURIX" must not become English."""
+        best = max(LANGS, key=lambda lang: scores.get(lang, 0.0))
+        if best != self.prefer and scores.get(best, 0.0) < 2 * scores.get(self.prefer, 0.0):
+            return self.prefer
+        return best
+
     @staticmethod
-    def _text(model, audio: np.ndarray, language: str, hotwords: str | None = None, fallback: bool = True) -> str:
+    def _text(
+        model,
+        audio: np.ndarray,
+        language: str,
+        hotwords: str | None = None,
+        fallback: bool = True,
+        beam: int = 5,
+    ) -> str:
+        # beam 5: measured 34% instead of 41% word errors on Dutch for +14% time (ADR 0006)
         segments, _ = model.transcribe(
             audio,
             language=language,
-            beam_size=1,
+            beam_size=beam,
             hotwords=hotwords,
             condition_on_previous_text=False,
             temperature=(0.0, 0.4) if fallback else 0.0,
@@ -85,7 +119,7 @@ class SpeechToText:
 
         if not text or find_wake(text)[0]:
             return text
-        head = self._text(self._m, audio[: int(1.5 * SAMPLE_RATE)], "en", hotwords="AURIX", fallback=False)
+        head = self._text(self._m, audio[: int(1.5 * SAMPLE_RATE)], "en", hotwords="AURIX", fallback=False, beam=1)
         woke, _ = find_wake(head)
         return f"AURIX, {text}" if woke else text
 
@@ -94,7 +128,7 @@ class SpeechToText:
         name), the Punjabi model at everything else: keep "AURIX" from the first if it heard it."""
         from aurix.voice.wake import find_wake
 
-        text = self._text(self._punjabi(), audio, "pa")
+        text = self._text(self._punjabi(), audio, "pa", beam=1)  # keeps Punjabi at ~8 s per sentence
         woke_general, _ = find_wake(general)
         woke_pa, rest = find_wake(text)
         if woke_pa:

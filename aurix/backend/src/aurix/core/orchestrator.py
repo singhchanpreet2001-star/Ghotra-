@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from aurix.config import Settings
 from aurix.db import ApprovalRequest, Conversation, Database, Message, utcnow
-from aurix.language.detect import detect_language, reply_instruction
+from aurix.language.detect import LANGS, Detection, detect_language, reply_instruction
 from aurix.llm.base import EventSink, LLMError, LLMProvider, LLMRequest
 from aurix.llm.costs import record_usage, spent_this_month_usd
 from aurix.llm.router import Route, choose_route
@@ -63,6 +63,13 @@ preprints as not peer reviewed. Weigh source quality: official sources and prima
 - When the owner asks for a report or the research is substantial, offer to save it with `report_save` \
 (or save it when they asked for that), including every source used.
 - Uploaded documents are in the workspace 'documents' folder; read them with `workspace_read`."""
+
+SPOKEN_INSTRUCTION = (
+    " The owner said this out loud; the message is a speech transcript (it may contain recognition errors: read"
+    " it for its most likely meaning, and ask briefly if it is unclear). Your reply is read aloud: answer in that"
+    " one language only, never repeat or translate it into another language, keep it short (two to four"
+    " sentences unless asked for more), and use plain sentences without lists, tables, headings or links."
+)
 
 WEB_TOOL_VERSIONS = ("web_search_20260318", "web_fetch_20260318")
 
@@ -147,8 +154,15 @@ class Orchestrator:
     # ------------------------------------------------------------------ public API
 
     async def send(
-        self, text: str, conversation_id: str | None = None, tier: str | None = None, emit: EventSink | None = None
+        self,
+        text: str,
+        conversation_id: str | None = None,
+        tier: str | None = None,
+        emit: EventSink | None = None,
+        spoken_language: str | None = None,
     ) -> TurnResult:
+        """`spoken_language` (nl/en/pa) is set for voice turns: the speech recogniser's language, which beats a
+        text guess on a short, imperfect transcript; the reply is then written to be read aloud."""
         text = text.strip()
         if not text:
             raise InvalidDecision("empty message")
@@ -172,11 +186,18 @@ class Orchestrator:
                 raise ConversationBusy("decide or cancel the pending approvals first")
             await self._check_budget(s)
 
-            det = detect_language(text, previous=conv.language)
+            if spoken_language in LANGS:
+                script = "gurmukhi" if spoken_language == "pa" else "latin"
+                det = Detection(spoken_language, 0.9, script)
+            else:
+                det = detect_language(text, previous=conv.language)
             route = choose_route(text, self.settings, tier)
             conv.language = det.language
             await self._append(s, conv, "user", [{"type": "text", "text": text}])
-            context = await self._turn_context(s, text, reply_instruction(det))
+            instruction = reply_instruction(det)
+            if spoken_language in LANGS:
+                instruction += SPOKEN_INSTRUCTION
+            context = await self._turn_context(s, text, instruction)
             await self._append(s, conv, "system", [{"type": "text", "text": context}])
             await audit.record(
                 s,

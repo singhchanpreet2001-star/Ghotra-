@@ -135,12 +135,17 @@ class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=100_000)
     conversation_id: str | None = None
     tier: Literal["fast", "standard", "deep"] | None = None
+    # set when the message was spoken (🎤 in the console): the recogniser's language; the reply is kept short,
+    # in that one language, ready to be read aloud
+    spoken_language: Literal["nl", "en", "pa"] | None = None
 
 
 @owner.post("/chat")
 async def chat(body: ChatIn, request: Request) -> dict[str, Any]:
     try:
-        r = await request.app.state.orchestrator.send(body.message, body.conversation_id, body.tier)
+        r = await request.app.state.orchestrator.send(
+            body.message, body.conversation_id, body.tier, spoken_language=body.spoken_language
+        )
     except Exception as e:
         raise _errors(e) from e
     return r.to_dict()
@@ -150,7 +155,11 @@ async def chat(body: ChatIn, request: Request) -> dict[str, Any]:
 async def chat_stream(body: ChatIn, request: Request) -> StreamingResponse:
     """Server-sent events: start, text, server_tool, server_tool_result, tool, paused, then done or error."""
     orch = request.app.state.orchestrator
-    return _stream(lambda emit: orch.send(body.message, body.conversation_id, body.tier, emit=emit))
+    return _stream(
+        lambda emit: orch.send(
+            body.message, body.conversation_id, body.tier, emit=emit, spoken_language=body.spoken_language
+        )
+    )
 
 
 def _stream(run: Any) -> StreamingResponse:
@@ -481,6 +490,7 @@ def _listener_dict(listener: Any) -> dict[str, Any]:
         "last_heard": st.last_heard,
         "last_command": st.last_command,
         "error": st.error,
+        "interruptions": st.interruptions,
         "history": st.history,
     }
 
@@ -523,6 +533,20 @@ async def voice_speak(body: SpeakIn, request: Request) -> Response:
     if wav is None:
         raise HTTPException(400, "nothing to speak")
     return Response(content=wav, media_type="audio/wav")
+
+
+@owner.get("/voice/state")
+async def voice_state(request: Request) -> dict[str, Any]:
+    """Small, frequently polled state for the console's living AURIX core: phase and microphone level."""
+    lis = request.app.state.listener
+    level = lis.output_level() if lis.status.phase == "speaking" else (lis.level if lis.status.listening else 0.0)
+    return {"phase": lis.status.phase, "level": round(level, 3), "listening": lis.status.listening}
+
+
+@owner.post("/voice/stop")
+async def voice_stop(request: Request) -> dict[str, Any]:
+    """Stop AURIX speaking now (the console's Stop button; saying "AURIX" or "stop" does the same)."""
+    return {"stopped": request.app.state.listener.interrupt()}
 
 
 class ListenIn(BaseModel):

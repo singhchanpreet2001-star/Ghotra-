@@ -43,8 +43,13 @@ Part 1 ✅ (0.4.0, 2026-12-12; verified here with real models on generated speec
 - [x] Local speech-to-text: faster-whisper `small`; Punjabi re-transcribed with a Punjabi-trained Whisper model
 - [x] Text-to-speech: Piper voices nl_BE (Nathalie) and en_GB (Alba); spoken notices for approvals, long answers and errors
 - [x] Console: push-to-talk 🎤, "read replies aloud" 🔊, hands-free switch and live status on the System page
+
+Part 2 ✅ (0.5.0, 2026-12-12; after the owner's first live test: "does not always understand well enough", "must not repeat in English", "interrupting").
+- [x] Better Dutch recognition: beam search (word errors 41% → 34% on generated Dutch, +14% time), wake word re-check, preferred language (`AURIX_VOICE_LANGUAGE`), own names and words (`AURIX_STT_VOCABULARY`)
+- [x] Voice replies in the spoken language only, short and speakable (no repetition or translation into another language)
+- [x] Barge-in: say "AURIX" or "stop" (also "wacht", "stil", "ਬੱਸ") while AURIX speaks; ■ Stop button in the console; adjustable voice volume
+- [x] Living AURIX core in the console: animated neural sphere with a beating heart that shows idle / listening / heard "AURIX" / thinking / speaking and moves with the voice
 - [ ] Punjabi voice output (owner decision, OPEN_QUESTIONS #4)
-- [ ] Barge-in (interrupt AURIX while it speaks)
 - [ ] Custom openWakeWord model, only if transcription-based wake detection proves too CPU-hungry or unreliable
 - **Exit test:** wake word false-accept rate measured over 24 h of background audio; end-to-end latency measured.
 

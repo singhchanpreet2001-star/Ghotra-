@@ -51,6 +51,7 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 * Hands-free listening is off by default and is switched on by the owner (console or `AURIX_VOICE_LISTEN`). While on, every utterance near the microphone is transcribed locally to look for "AURIX".
 * Anyone within earshot can give AURIX a Level-1 command by voice (questions, web search, saving memories or reports). **Voice never approves Level-2/3 actions**: those wait for the owner in the console. Switch hands-free off when others are around if that matters.
 * A transcript is ordinary input: a TV or video saying "AURIX, …" is treated as a command. The approval gate is the control for anything consequential.
+* While AURIX speaks, short windows of the microphone are also transcribed (in memory) to hear "AURIX"/"stop". Interrupting only stops speech; it can never approve or start anything by itself. `/api/voice/state` and `/api/voice/stop` need the owner token like every other endpoint.
 
 ## Known limitations (M1)
 

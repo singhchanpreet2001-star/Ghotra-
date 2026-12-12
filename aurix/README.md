@@ -4,9 +4,9 @@ AURIX is a modular personal AI system: one orchestrator that talks with you in *
 
 This directory is self-contained. The rest of the repository (Ghotra Transport TMS) is untouched.
 
-![Approval flow](docs/screenshots/m1-approval.png)
+![The living AURIX core](docs/screenshots/m3-core.png)
 
-## What works today (v0.4.0, milestones M1, M2 and M3 part 1)
+## What works today (v0.5.0, milestones M1, M2 and M3)
 
 | Capability | State |
 |---|---|
@@ -22,7 +22,9 @@ This directory is self-contained. The rest of the repository (Ghotra Transport T
 | Web search and page reading with a source list per answer; scholarly search (OpenAlex, arXiv) | built (first live check on your laptop) |
 | Document upload (PDF, Word, Excel, text) and research reports with sources | built |
 | Memory search by meaning (Dutch/English/Punjabi, local model) and automatic backups | built |
-| Voice: "AURIX, …" hands-free or push-to-talk; understands Dutch, English, Punjabi; speaks Dutch and English (local) | built (first live test on your laptop) |
+| Voice: "AURIX, …" hands-free or push-to-talk; understands Dutch, English, Punjabi; speaks Dutch and English (local) | works (owner's laptop, 0.4.0) |
+| Voice: interrupt with "AURIX"/"stop" or ■ Stop; replies stay in the spoken language; own vocabulary | built (0.5.0; live test on your laptop) |
+| Living AURIX core: animated sphere that shows what AURIX is doing | built (0.5.0) |
 | Punjabi speech output, agents, automation, finance, smart home, code sandbox | **not built yet** — see [ROADMAP.md](ROADMAP.md) |
 
 ## Quick start (development, no Docker)

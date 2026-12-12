@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, auth, type SystemStatus } from "./api";
+import { core, pollCore } from "./core";
 import { Conversation } from "./views/Conversation";
+import { Core } from "./views/Core";
 import { Approvals, Audit, Memory, System } from "./views/Panels";
 
 type View = "conversation" | "approvals" | "memory" | "audit" | "system";
@@ -61,13 +63,18 @@ export default function App() {
     return () => clearInterval(t);
   }, [refresh]);
 
+  useEffect(() => {
+    core.setVoiceReady(status?.voice?.state === "ready");
+  }, [status]);
+  useEffect(() => (authed ? pollCore() : undefined), [authed]);
+
   if (authed === false) return <Login onLogin={refresh} error={error} />;
   if (authed === null) return <div className="login"><div className="orb" aria-hidden />{error && <p className="error">{error}</p>}</div>;
 
   return (
     <div className="shell">
       <nav className="rail">
-        <div className="brand"><div className="orb small" aria-hidden /> AURIX</div>
+        <div className="brand"><Core size={34} /> AURIX</div>
         {NAV.map((n) => (
           <button key={n.id} className={view === n.id ? "active" : ""} onClick={() => setView(n.id)}>
             <span className="icon">{n.icon}</span>

@@ -4,7 +4,9 @@
               -> reply -> Piper (local) -> speaker
 
 After a reply AURIX keeps listening for `follow_up_seconds` without the wake word, so a follow-up question needs
-no "AURIX". While AURIX itself speaks, the microphone is ignored so it does not hear itself.
+no "AURIX". While AURIX speaks it keeps listening for "AURIX" or "stop" (barge-in): short windows of the
+microphone are transcribed, and a word that is also in AURIX's own sentence is treated as its echo. On an
+interruption the speech stops at once and AURIX waits for the question without the wake word.
 Voice never approves actions: Level-2/3 actions still wait for the owner in the console.
 """
 
@@ -21,7 +23,7 @@ import numpy as np
 
 from aurix.voice.audio import FRAME, SAMPLE_RATE, Segmenter, tone
 from aurix.voice.service import NOTICES, VoiceService
-from aurix.voice.wake import find_wake
+from aurix.voice.wake import find_wake, is_interruption
 
 log = logging.getLogger("aurix.voice")
 
@@ -43,6 +45,7 @@ class ListenerStatus:
     last_heard: str | None = None
     last_command: str | None = None
     error: str | None = None
+    interruptions: int = 0
     history: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -56,12 +59,29 @@ class VoiceListener:
         play: Callable[[np.ndarray, int], None] | None = None,
         input_device: str | int | None = None,
         on_event: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
+        stop_playback: Callable[[], None] | None = None,
+        barge_in: bool = True,
+        volume: float = 1.0,
     ) -> None:
+        self.volume = min(1.0, max(0.1, volume))
         self.voice = voice
         self.handle = handle
         self.follow_up_seconds = follow_up_seconds
         self.awake_seconds = awake_seconds
-        self._play = play or _play_sounddevice
+        if play is None:
+            player = _SoundDevicePlayer()
+            play, stop_playback = player.play, player.stop
+        self._play = play
+        self._stop_playback = stop_playback or (lambda: None)
+        self.barge_in = barge_in
+        self._speaking_text = ""
+        self._speaking_lang = "nl"
+        self._interrupted = False
+        self._ring: list[np.ndarray] = []
+        self._since_check = 0
+        self._check: asyncio.Task[None] | None = None
+        self.level = 0.0  # loudness of the last microphone frame (0..1), for the console's animation
+        self._playing: tuple[np.ndarray, int, float] | None = None  # audio, rate, start time
         self.input_device = input_device
         self.on_event = on_event
         self.status = ListenerStatus()
@@ -127,8 +147,12 @@ class VoiceListener:
         assert self._queue is not None
         while True:
             frame = await self._queue.get()
-            if self.status.phase in ("thinking", "speaking"):
-                continue  # ignore the microphone while working or talking
+            self.level = min(1.0, float(np.sqrt(np.mean(frame**2))) * 8)
+            if self.status.phase == "speaking":
+                self._barge_feed(frame)
+                continue
+            if self.status.phase == "thinking":
+                continue  # ignore the microphone while working
             segment = segmenter.feed(frame)
             if segment is not None:
                 try:
@@ -141,6 +165,51 @@ class VoiceListener:
                     # drop what the microphone picked up while AURIX was busy or speaking
                     while not self._queue.empty():
                         self._queue.get_nowait()
+
+    def output_level(self) -> float:
+        """Loudness (0..1) of what AURIX is saying right now, for the console's animation."""
+        if self._playing is None:
+            return 0.0
+        audio, rate, start = self._playing
+        i = int((time.monotonic() - start) * rate)
+        chunk = audio[max(0, i - rate // 40) : i + rate // 40]
+        return min(1.0, float(np.sqrt(np.mean(chunk**2))) * 5) if len(chunk) else 0.0
+
+    # ------------------------------------------------------------ barge-in
+
+    _WINDOW = int(2.0 * SAMPLE_RATE / FRAME)  # frames kept: the last 2 s
+    _EVERY = int(0.6 * SAMPLE_RATE / FRAME)  # check about every 0.6 s
+
+    def _barge_feed(self, frame: np.ndarray) -> None:
+        if not self.barge_in:
+            return
+        self._ring = [*self._ring[-(self._WINDOW - 1) :], frame]
+        self._since_check += 1
+        busy = self._check is not None and not self._check.done()
+        if self._since_check >= self._EVERY and len(self._ring) >= self._EVERY and not busy:
+            self._since_check = 0
+            self._check = asyncio.create_task(self._barge_check(np.concatenate(self._ring)))
+
+    async def _barge_check(self, audio: np.ndarray) -> None:
+        if float(np.sqrt(np.mean(audio**2))) < 0.005:
+            return  # silence
+        try:
+            heard = await self.voice.quick(audio, self._speaking_lang)
+        except Exception:
+            log.exception("voice: barge-in check failed")
+            return
+        if heard and is_interruption(heard, self._speaking_text):
+            self.status.last_heard = heard
+            self.interrupt()
+
+    def interrupt(self) -> bool:
+        """Stop speaking now (barge-in, or the Stop button in the console). True if AURIX was speaking."""
+        if self.status.phase != "speaking":
+            return False
+        self._interrupted = True
+        self.status.interruptions += 1
+        self._stop_playback()
+        return True
 
     # ------------------------------------------------------------ one utterance
 
@@ -166,16 +235,24 @@ class VoiceListener:
             await self.on_event("voice.command", {"language": transcript.language, "chars": len(command)})
         reply = await self.handle(command, transcript.language)
         self._remember(command, reply)
-        await self._speak_reply(reply)
-        self._open_until = time.monotonic() + self.follow_up_seconds
+        interrupted = await self._speak_reply(reply)
+        if interrupted:
+            # stopped mid-sentence: listen for the new question straight away, no wake word needed
+            await self._speak_audio(tone(), 22050)
+            self._open_until = time.monotonic() + self.awake_seconds
+            self.status.phase = "awake"
+        else:
+            self._open_until = time.monotonic() + self.follow_up_seconds
         return reply
 
     def _remember(self, command: str, reply: VoiceReply) -> None:
         self.status.history = [*self.status.history[-9:], {"heard": command, "reply": reply.text[:300]}]
 
-    async def _speak_reply(self, reply: VoiceReply) -> None:
+    async def _speak_reply(self, reply: VoiceReply) -> bool:
+        """Speak the reply (and notice); True if it was interrupted."""
         lang = reply.language if self.voice.can_speak(reply.language) else None
         parts: list[tuple[np.ndarray, int]] = []
+        notice_text = ""
         if lang and reply.text:
             out = await self.voice.speech_for_reply(reply.text, lang)
             if out:
@@ -183,7 +260,8 @@ class VoiceListener:
         if reply.notice:
             notice_lang = lang or next((x for x in ("nl", "en") if self.voice.can_speak(x)), None)
             if notice_lang:
-                out = await self.voice.synthesize(NOTICES[reply.notice][notice_lang], notice_lang)
+                notice_text = NOTICES[reply.notice][notice_lang]
+                out = await self.voice.synthesize(notice_text, notice_lang)
                 if out:
                     parts.append(out)
         if not parts and reply.text:
@@ -193,19 +271,49 @@ class VoiceListener:
                 out = await self.voice.synthesize(NOTICES["more"][fallback], fallback)
                 if out:
                     parts.append(out)
+        self._speaking_text = f"{reply.text} {notice_text}"
+        self._speaking_lang = lang or "nl"
+        self._interrupted = False
         for audio, rate in parts:
             await self._speak_audio(audio, rate)
+            if self._interrupted:
+                break
+        interrupted, self._interrupted = self._interrupted, False
+        self._speaking_text = ""
+        return interrupted
 
     async def _speak_audio(self, audio: np.ndarray, rate: int) -> None:
         previous, self.status.phase = self.status.phase, "speaking"
+        self._ring, self._since_check = [], 0
+        self._playing = (audio, rate, time.monotonic())
         try:
-            await asyncio.to_thread(self._play, audio, rate)
+            await asyncio.to_thread(self._play, (audio * self.volume).astype(np.float32), rate)
         finally:
+            self._playing = None
             self.status.phase = previous if previous != "speaking" else "listening"
 
 
-def _play_sounddevice(audio: np.ndarray, rate: int) -> None:
-    import sounddevice as sd
+class _SoundDevicePlayer:
+    """Plays on the default output device; `stop()` from another thread ends playback at once."""
 
-    sd.play(audio, rate)
-    sd.wait()
+    def __init__(self) -> None:
+        import threading
+
+        self._stop = threading.Event()
+
+    def play(self, audio: np.ndarray, rate: int) -> None:
+        import sounddevice as sd
+
+        self._stop.clear()
+        sd.play(audio, rate)
+        end = time.monotonic() + len(audio) / rate + 0.5
+        while time.monotonic() < end and not self._stop.is_set():
+            stream = sd.get_stream()
+            if stream is None or not stream.active:
+                break
+            time.sleep(0.02)
+        if self._stop.is_set():
+            sd.stop()
+
+    def stop(self) -> None:
+        self._stop.set()

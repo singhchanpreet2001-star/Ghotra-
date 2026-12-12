@@ -171,6 +171,12 @@ De eerste keer dat AURIX start met spraak, downloadt het de spraakmodellen (onge
 - Goedkeuren gaat nooit met je stem: AURIX zegt dan dat er een goedkeuring in de console wacht.
 - Opnames worden niet bewaard; alles gebeurt op je laptop.
 
+**Onderbreken:** zeg "stop" of "AURIX" terwijl AURIX praat (ook "wacht" of "stil"), of klik op **■ Stop** in de console. Hij zwijgt meteen, piept, en luistert naar je nieuwe vraag zonder dat je "AURIX" hoeft te zeggen. Spreek wat luider dan de luidsprekers; lukt het slecht, zet dan in `.env` `AURIX_VOICE_VOLUME=0.6` (zachter) of gebruik een koptelefoon.
+
+**De levende kern:** het bolletje in de console laat zien wat AURIX doet: rustig ademend (klaar), blauw golvend (luistert), goud (hoorde "AURIX"), paars met vonkjes (denkt na), meebewegend met zijn stem (spreekt).
+
+**Beter verstaan:** zet in `.env` de namen en woorden die je vaak zegt, met komma's ertussen, bijvoorbeeld `AURIX_STT_VOCABULARY=Antwerpen, vrachtwagen, Peeters`. `AURIX_VOICE_LANGUAGE=nl` zorgt dat AURIX bij twijfel Nederlands kiest (en dus ook in het Nederlands antwoordt). Herstart daarna `aurix-server`.
+
 Hoort AURIX je niet? Kijk in Windows bij **Instellingen → Systeem → Geluid** welke microfoon de standaard is, en of **Privacy en beveiliging → Microfoon** toegang voor apps aan staat.
 
 ## Back-ups

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Core } from "./Core";
 import { api, type Approval, type AuditEvent, type BackupList, type VoiceStatus, type ChainStatus, type MemoryItem, type SystemStatus, type ToolInfo } from "../api";
 import { ApprovalCard } from "./ApprovalCard";
 
@@ -292,7 +293,10 @@ function Voice() {
           Voices: {Object.entries(v.voices).map(([l, n]) => `${l} ${n}`).join(" · ") || "none"}
           {!v.voices.pa && " · Punjabi replies are shown as text (no local Punjabi voice yet)"}
         </p>
-        <p>Hands-free: <strong>{PHASE[v.listener.phase] ?? v.listener.phase}</strong></p>
+        <div className="voice-core"><Core size={150} label /></div>
+        <p>Hands-free: <strong>{PHASE[v.listener.phase] ?? v.listener.phase}</strong>
+          {v.listener.interruptions > 0 && <span className="muted small"> · onderbroken: {v.listener.interruptions}×</span>}
+        </p>
         <button className="primary" disabled={busy || v.state !== "ready"} onClick={toggle}>
           {v.listener.listening ? "Stop listening" : "Listen for “AURIX”"}
         </button>
@@ -307,8 +311,9 @@ function Voice() {
           </ul>
         )}
         <p className="muted small">
-          Say “AURIX” followed by your question, e.g. “AURIX, wat staat er vandaag op de planning?”. After a reply you can
-          ask a follow-up for a few seconds without saying “AURIX”. Voice never approves actions: approvals stay in the console.
+          Zeg “AURIX” en dan je vraag, bv. “AURIX, wat staat er vandaag op de planning?”. Na een antwoord kun je 8 seconden
+          een vervolgvraag stellen zonder “AURIX”. Onderbreken: zeg “AURIX” of “stop” terwijl hij praat, of klik op ■ Stop;
+          hij zwijgt meteen en luistert naar je nieuwe vraag. Goedkeuren kan nooit met je stem: dat blijft in de console.
           Audio is processed on this computer and not stored.
         </p>
       </div>

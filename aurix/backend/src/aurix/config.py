@@ -86,6 +86,14 @@ class Settings(BaseSettings):
     voice_cache_dir: Path = Path("./data/models")
     voice_follow_up_seconds: float = 8.0
     voice_input_device: str | None = None
+    # The language you mostly speak: when the recogniser hesitates (e.g. "AURIX" sounds English) it picks this one.
+    voice_language: str = "nl"
+    # Names and words you often say (people, places, your company, products), comma-separated: recognised better.
+    stt_vocabulary: str = ""
+    # Volume of AURIX's voice on the laptop (0.1-1.0). Softer makes it easier to interrupt AURIX by voice.
+    voice_volume: float = 0.9
+    # Interrupt AURIX by saying "AURIX" or "stop" while it speaks.
+    voice_barge_in: bool = True
     max_audio_mb: int = 20
 
     # Sandboxed file workspace that file tools may touch. Nothing outside it is reachable.

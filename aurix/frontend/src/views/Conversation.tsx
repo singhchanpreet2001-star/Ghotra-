@@ -9,7 +9,9 @@ import {
   type Tier,
   type TurnResult,
 } from "../api";
+import { core, trackLevel } from "../core";
 import { ApprovalCard } from "./ApprovalCard";
+import { Core, useCorePhase } from "./Core";
 
 const LANG: Record<string, string> = { nl: "Nederlands", en: "English", pa: "ਪੰਜਾਬੀ" };
 
@@ -71,15 +73,38 @@ function pendingUser(text: string): ChatMessage {
 
 const SPEAK_KEY = "aurix.speakReplies";
 
+let playing: { audio: HTMLAudioElement; done: () => void } | null = null;
+let audioCtx: AudioContext | null = null;
+
+/** Stop a reply that is being read aloud in the browser. */
+export function stopPlayback() {
+  playing?.audio.pause();
+  playing?.done();
+}
+
 async function playReply(r: TurnResult) {
   if (!r.reply || !r.language) return;
+  stopPlayback();
   try {
     const blob = await api.speak(r.reply, r.language);
     const url = URL.createObjectURL(blob);
     const audio = new Audio(url);
-    audio.onended = () => URL.revokeObjectURL(url);
+    audioCtx ??= new AudioContext();
+    const src = audioCtx.createMediaElementSource(audio);
+    src.connect(audioCtx.destination);
+    const untrack = trackLevel(audioCtx, src, "speaking"); // the core swells with AURIX's voice
+    const done = () => {
+      untrack();
+      src.disconnect();
+      URL.revokeObjectURL(url);
+      core.setLocal(null);
+      if (playing?.audio === audio) playing = null;
+    };
+    playing = { audio, done };
+    audio.onended = done;
     await audio.play();
   } catch {
+    core.setLocal(null);
     /* no voice for this language, or voice not ready: the text is on screen */
   }
 }
@@ -98,6 +123,7 @@ export function Conversation({ onChange, voiceReady }: { onChange: () => void; v
   const [recording, setRecording] = useState<"idle" | "recording" | "transcribing">("idle");
   const [speakReplies, setSpeakReplies] = useState(() => localStorage.getItem(SPEAK_KEY) === "1");
   const recorder = useRef<MediaRecorder | null>(null);
+  const phase = useCorePhase();
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -127,6 +153,7 @@ export function Conversation({ onChange, voiceReady }: { onChange: () => void; v
   }, []);
 
   async function afterTurn(r: TurnResult) {
+    core.setLocal(null);
     if (speakReplies) playReply(r);
     setLast(r);
     await open(r.conversation_id);
@@ -137,9 +164,11 @@ export function Conversation({ onChange, voiceReady }: { onChange: () => void; v
     onChange();
   }
 
-  async function send(spoken?: string) {
+  async function send(spoken?: string, spokenLanguage?: string) {
     const text = (spoken ?? input).trim();
     if (!text || busy) return;
+    stopPlayback();
+    core.setLocal("thinking");
     setBusy(true);
     setError(null);
     setInfo(null);
@@ -153,9 +182,16 @@ export function Conversation({ onChange, voiceReady }: { onChange: () => void; v
     );
     try {
       await afterTurn(
-        await api.chatStream(text, onEvent, current?.id || undefined, tier === "auto" ? undefined : tier),
+        await api.chatStream(
+          text,
+          onEvent,
+          current?.id || undefined,
+          tier === "auto" ? undefined : tier,
+          spoken ? spokenLanguage : undefined,
+        ),
       );
     } catch (e) {
+      core.setLocal(null);
       setError((e as Error).message);
       if (!spoken) setInput(text);
       setLive(null);
@@ -170,6 +206,7 @@ export function Conversation({ onChange, voiceReady }: { onChange: () => void; v
       return;
     }
     setError(null);
+    stopPlayback();
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -179,16 +216,26 @@ export function Conversation({ onChange, voiceReady }: { onChange: () => void; v
     }
     const rec = new MediaRecorder(stream);
     const chunks: Blob[] = [];
+    audioCtx ??= new AudioContext();
+    const mic = audioCtx.createMediaStreamSource(stream);
+    const untrack = trackLevel(audioCtx, mic, "awake"); // the core listens, and moves with your voice
     rec.ondataavailable = (e) => chunks.push(e.data);
     rec.onstop = async () => {
+      untrack();
+      mic.disconnect();
       stream.getTracks().forEach((t) => t.stop());
+      core.setLocal("thinking");
       setRecording("transcribing");
       try {
         const t = await api.transcribe(new Blob(chunks, { type: rec.mimeType }));
         setRecording("idle");
-        if (t.text) await send(t.text);
-        else setInfo("I did not hear any words.");
+        if (t.text) await send(t.text, t.language);
+        else {
+          core.setLocal(null);
+          setInfo("Ik hoorde geen woorden.");
+        }
       } catch (e) {
+        core.setLocal(null);
         setRecording("idle");
         setError((e as Error).message);
       }
@@ -251,12 +298,32 @@ export function Conversation({ onChange, voiceReady }: { onChange: () => void; v
       </aside>
 
       <section className="chat">
+        {current && (
+          <div className="chat-core">
+            <Core size={84} />
+          </div>
+        )}
+        {phase === "speaking" && (
+          <button
+            className="stop-speaking"
+            onClick={() => {
+              stopPlayback();
+              api.stopSpeaking().catch(() => {});
+            }}
+            title="AURIX stoppen (of zeg “AURIX” / “stop”)"
+          >
+            ■ Stop
+          </button>
+        )}
         <div className="messages">
           {!current && (
             <div className="empty">
-              <div className="orb" aria-hidden />
+              <Core size={280} label />
               <h2>AURIX</h2>
-              <p>Ask in Dutch, English or Punjabi. Consequential actions always wait for your approval.</p>
+              <p>
+                {voiceReady ? "Zeg “AURIX” of druk op 🎤 — of typ hieronder. " : "Typ hieronder. "}
+                Nederlands, English, ਪੰਜਾਬੀ. Belangrijke acties wachten altijd op jouw goedkeuring.
+              </p>
             </div>
           )}
           {current?.messages.map((m) => (
