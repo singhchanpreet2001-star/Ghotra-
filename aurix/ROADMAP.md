@@ -54,13 +54,13 @@ Part 2 ✅ (0.5.0, 2026-12-12; after the owner's first live test: "does not alwa
 - **Exit test:** wake word false-accept rate measured over 24 h of background audio; end-to-end latency measured.
 
 ## M4 – Agents, tasks & automation
-Part 1 ✅ (0.6.0, 2026-12-12). Design: ADR 0007.
+✅ Complete (0.6.0–0.10.0, 2026-12-12). Design: ADR 0007, 0008, 0009.
 - [x] Reminders by voice, chat or console: once or repeating (hourly, daily, weekdays, weekly, monthly), spoken aloud and shown as notifications; missed runs reported
 - [x] Scheduled AI tasks (approved once, Level 2): each run is a normal turn with the same tools and approvals; result, cost and approval requests as notifications
 - [x] Notification center: Planning page with badge, chime and desktop notifications
 - [x] Home screen / command center (0.8.0): panels for time, weather, system, planning, tasks and updates around the core, chat bar, pages as pop-ups, weather map of Belgium (Open-Meteo, `weather` tool)
 - [x] Part 2 (0.9.0): agents Onderzoeker / Persoonlijke assistent / Controleur with own tool sets, per-run budget, live progress, stop, approvals; agents from chat and for scheduled tasks; page monitors (ADR 0008)
-- [ ] Part 3: webhooks and event triggers, MCP client (external tool sources, each tool a level), conversation summaries into memory
+- [x] Part 3 (0.10.0): webhooks (notify / AURIX / agent, secret per hook), MCP client (external tool servers, each tool a level), conversation summaries into memory (ADR 0009). **M4 complete.**
 
 Original scope:
 - Long-running task records: objective, permission envelope, budget, progress log, cancel

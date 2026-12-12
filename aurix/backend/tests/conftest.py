@@ -99,6 +99,7 @@ def settings(tmp_path: Path) -> Settings:
         backup_dir=tmp_path / "backups",
         scheduler_enabled=False,  # tests drive the scheduler by hand (Scheduler.tick)
         weather_enabled=False,  # no network in tests; test_weather.py fakes Open-Meteo
+        mcp_config=None,  # test_mcp.py points this at its own demo server
         _env_file=None,
     )
 

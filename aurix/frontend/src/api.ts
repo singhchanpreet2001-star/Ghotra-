@@ -178,6 +178,34 @@ export interface AgentRun {
   live?: string;
 }
 
+export interface Webhook {
+  id: string;
+  title: string;
+  action: "notify" | "task" | "agent";
+  instruction: string;
+  agent: AgentId | null;
+  enabled: boolean;
+  path: string;
+  calls: number;
+  last_call: string | null;
+  last_status: string | null;
+  last_conversation_id: string | null;
+  created_at: string;
+  secret?: string;
+}
+
+export interface McpStatus {
+  config: string | null;
+  config_error: string | null;
+  servers: {
+    name: string;
+    kind: "local" | "http";
+    status: "starting" | "ready" | "error" | "off";
+    error: string | null;
+    tools: { name: string; aurix_name: string; level: number; description: string; error?: string }[];
+  }[];
+}
+
 export interface Monitor {
   id: string;
   title: string;
@@ -479,6 +507,13 @@ export const api = {
   checkMonitor: (id: string) => call<{ status: string }>("POST", `/api/monitors/${id}/check`),
   setMonitorEnabled: (id: string, enabled: boolean) => call<Monitor>("PATCH", `/api/monitors/${id}`, { enabled }),
   deleteMonitor: (id: string) => call<unknown>("DELETE", `/api/monitors/${id}`),
+  webhooks: () => call<Webhook[]>("GET", "/api/webhooks"),
+  createWebhook: (w: { title: string; action: Webhook["action"]; instruction?: string; agent?: AgentId | null }) =>
+    call<Webhook>("POST", "/api/webhooks", w),
+  setWebhookEnabled: (id: string, enabled: boolean) => call<Webhook>("PATCH", `/api/webhooks/${id}`, { enabled }),
+  deleteWebhook: (id: string) => call<unknown>("DELETE", `/api/webhooks/${id}`),
+  mcp: () => call<McpStatus>("GET", "/api/mcp"),
+  summarize: (conversationId: string) => call<{ status: string }>("POST", `/api/conversations/${conversationId}/summarize`),
   createJob: (j: { kind: Job["kind"]; title?: string; text: string; start: string; repeat: Repeat; every?: number; language?: string; agent?: AgentId | null }) =>
     call<Job>("POST", "/api/jobs", j),
   setJobEnabled: (id: string, enabled: boolean) => call<Job>("PATCH", `/api/jobs/${id}`, { enabled }),

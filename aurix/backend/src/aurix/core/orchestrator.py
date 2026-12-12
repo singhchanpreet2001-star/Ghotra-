@@ -187,6 +187,7 @@ class Orchestrator:
         emit: EventSink | None = None,
         spoken_language: str | None = None,
         scheduled_task: str | None = None,
+        conversation_title: str | None = None,
     ) -> TurnResult:
         """`spoken_language` (nl/en/pa) is set for voice turns: the speech recogniser's language, which beats a
         text guess on a short, imperfect transcript; the reply is then written to be read aloud."""
@@ -199,7 +200,9 @@ class Orchestrator:
                 if conv is None:
                     raise NotFound("conversation not found")
             else:
-                conv = Conversation(title=(f"⏰ {scheduled_task}" if scheduled_task else text)[:60])
+                conv = Conversation(
+                    title=(conversation_title or (f"⏰ {scheduled_task}" if scheduled_task else text))[:60]
+                )
                 s.add(conv)
                 await s.commit()
             cid = conv.id

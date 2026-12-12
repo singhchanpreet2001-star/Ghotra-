@@ -16,6 +16,7 @@ import {
   type HudView,
 } from "./Hud";
 import { Agents } from "./Agents";
+import { Links } from "./Links";
 import { Approvals, Audit, Memory, System } from "./Panels";
 import { Planning } from "./Planning";
 import { WeatherMap } from "./WeatherMap";
@@ -25,6 +26,7 @@ type Popup = HudView | "weather" | null;
 const TITLES: Record<HudView, string> = {
   planning: "Planning",
   agents: "Agents & bewaken",
+  links: "Koppelingen",
   approvals: "Goedkeuringen",
   memory: "Geheugen",
   audit: "Audit",
@@ -34,6 +36,7 @@ const TITLES: Record<HudView, string> = {
 const NAV: { id: HudView; label: string; icon: string }[] = [
   { id: "planning", label: "Planning", icon: "◷" },
   { id: "agents", label: "Agents", icon: "◇" },
+  { id: "links", label: "Koppelingen", icon: "⌁" },
   { id: "approvals", label: "Goedkeuringen", icon: "◆" },
   { id: "memory", label: "Geheugen", icon: "◈" },
   { id: "audit", label: "Audit", icon: "▤" },
@@ -129,9 +132,10 @@ export function Home({
 
       {popup === "weather" && <WeatherMap home={hud?.weather?.place} onClose={() => setPopup(null)} />}
       {popup && popup !== "weather" && (
-        <Modal title={TITLES[popup]} wide={popup === "audit" || popup === "system" || popup === "agents"} onClose={close}>
+        <Modal title={TITLES[popup]} wide={popup === "audit" || popup === "system" || popup === "agents" || popup === "links"} onClose={close}>
           {popup === "planning" && <Planning onChange={refresh} onOpenConversation={openConversation} />}
           {popup === "agents" && <Agents onChange={refresh} onOpenConversation={openConversation} />}
+          {popup === "links" && <Links onOpenConversation={openConversation} />}
           {popup === "approvals" && <Approvals onChange={refresh} />}
           {popup === "memory" && <Memory />}
           {popup === "audit" && <Audit />}

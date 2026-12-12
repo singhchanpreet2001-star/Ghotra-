@@ -39,6 +39,9 @@ class Conversation(Base):
     state: Mapped[str] = mapped_column(String(32), default="idle")
     # Tool results already computed for a turn that is waiting on approvals.
     pending_turn: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # Conversation summaries (M4 part 3): last message seq that was summarized, and the memory item made.
+    summarized_seq: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    summary_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     messages: Mapped[list[Message]] = relationship(
@@ -198,6 +201,25 @@ class Monitor(Base):
     found: Mapped[bool] = mapped_column(default=False)  # watch_for was present at the last check
     changes: Mapped[int] = mapped_column(Integer, default=0)
     last_change: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Webhook(Base):
+    """An address external systems can call to trigger AURIX (M4 part 3). Only a hash of its secret is kept."""
+
+    __tablename__ = "webhooks"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    title: Mapped[str] = mapped_column(String(200))
+    secret_sha256: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(16), default="notify")  # notify | task | agent
+    instruction: Mapped[str] = mapped_column(Text, default="")  # for task/agent: what to do with the event
+    agent: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    enabled: Mapped[bool] = mapped_column(default=True)
+    created_by: Mapped[str] = mapped_column(String(64), default="owner")
+    calls: Mapped[int] = mapped_column(Integer, default=0)
+    last_call: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    last_conversation_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

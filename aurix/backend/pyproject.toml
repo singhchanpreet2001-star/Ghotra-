@@ -1,6 +1,6 @@
 [project]
 name = "aurix"
-version = "0.9.0"
+version = "0.10.0"
 description = "AURIX personal AI operating system: core backend"
 requires-python = ">=3.11"
 dependencies = [
@@ -20,6 +20,8 @@ dependencies = [
   "pypdf>=5.0",
   "python-docx>=1.1",
   "openpyxl>=3.1",
+  # M4 part 3: external MCP servers as tool sources.
+  "mcp>=2.0",
 ]
 
 [project.optional-dependencies]

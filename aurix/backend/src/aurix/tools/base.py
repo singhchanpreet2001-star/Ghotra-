@@ -38,13 +38,15 @@ class Tool:
     category: str = "general"
     # Human-readable description of a pending call, for approval cards.
     summarize: Callable[[dict[str, Any]], str] | None = None
+    # Strict schema validation by the API; off for tools whose schema AURIX does not control (MCP servers).
+    strict: bool = True
 
     def to_api(self) -> dict[str, Any]:
         return {
             "name": self.name,
             "description": self.description,
             "input_schema": self.input_schema,
-            "strict": True,
+            "strict": self.strict,
         }
 
     def describe_call(self, tool_input: dict[str, Any]) -> str:

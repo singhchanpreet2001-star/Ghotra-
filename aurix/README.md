@@ -6,7 +6,7 @@ This directory is self-contained. The rest of the repository (Ghotra Transport T
 
 ![The AURIX home screen: the core in the middle, panels around it, chat bar below](docs/screenshots/home-0.8.png)
 
-## What works today (v0.9.0, milestones M1–M3 and M4 parts 1–2)
+## What works today (v0.10.0, milestones M1–M4)
 
 | Capability | State |
 |---|---|
@@ -32,7 +32,10 @@ This directory is self-contained. The rest of the repository (Ghotra Transport T
 | Home screen: the core in the middle with a small chat bar, panels for time, weather, system, planning, agents & tasks and updates; other pages as pop-ups; weather map of Belgium that zooms in from a city to the towns around it; `weather` tool (Open-Meteo) | built (0.8.0) |
 | Agents: 🔎 Onderzoeker, 🗂 Persoonlijke assistent, ✅ Controleur — own tools and budget per run, live progress, stop, approvals; also from chat or as a scheduled task | built (0.9.0) |
 | Page monitors: notified when a web page changes or a word appears (no AI cost) | built (0.9.0) |
-| Punjabi speech output, webhooks, MCP client, finance, smart home, code sandbox | **not built yet** — see [ROADMAP.md](ROADMAP.md) |
+| Webhooks: other systems trigger AURIX (notify, AURIX handles it, or an agent), secret per hook | built (0.10.0) |
+| MCP servers as extra tool sources, each tool with its own permission level | built (0.10.0) |
+| Conversation summaries saved in memory automatically | built (0.10.0) |
+| Punjabi speech output, finance, smart home, code sandbox | **not built yet** — see [ROADMAP.md](ROADMAP.md) |
 
 ## Quick start (development, no Docker)
 

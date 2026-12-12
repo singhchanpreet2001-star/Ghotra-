@@ -2,6 +2,15 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.10.0] – 2026-12-12 — Webhooks, MCP servers, conversation summaries (M4 part 3, M4 complete)
+
+### Added
+- **Koppelingen** (new button at the top): webhooks and MCP servers.
+- **Webhooks**: an address other systems (Home Assistant, your TMS, a form, a script) can call to trigger AURIX. Per hook you choose: only notify (no AI cost), let AURIX handle it with your instruction, or let an agent handle it. A secret per hook, shown once (AURIX keeps only a hash); the message content is treated as data, never as an instruction; max 64 KB and one call per 10 seconds per hook. `POST /api/hooks/{id}`; management under `/api/webhooks`.
+- **MCP servers**: tools of other programs (files, notes, calendars...) as extra AURIX tools. You list servers in `backend/mcp_servers.json` (example: `mcp_servers.example.json`); every tool gets a permission level (default Level 2 = your approval first; 0 = off). The console shows each server, whether it is connected and its tools with their level. `GET /api/mcp`.
+- **Conversation summaries into memory**: a conversation that has been quiet for 30 minutes is summarized in a few lines (decisions, facts you gave, open points) and saved in memory, so AURIX knows it in a later conversation. Only your messages and AURIX's answers are used (no web pages or documents). Continuing the conversation replaces the summary. Costs a fraction of a cent with the fast model. `POST /api/conversations/{id}/summarize`.
+- Settings: `AURIX_SUMMARIES_ENABLED`, `AURIX_SUMMARIES_IDLE_MINUTES`, `AURIX_WEBHOOKS_ENABLED`, `AURIX_MCP_CONFIG`. New dependency: `mcp` (the official MCP SDK). Design: ADR 0009.
+
 ## [0.9.0] – 2026-12-12 — Agents and page monitors (M4 part 2)
 
 ### Added

@@ -198,11 +198,47 @@ Hoort AURIX je niet? Kijk in Windows bij **Instellingen → Systeem → Geluid**
 - In **Planning** kan je bij een AI-taak kiezen **Uitgevoerd door**: bv. elke maandag de Onderzoeker.
 - **Bewaakte pagina's** (onderaan het Agents-venster): plak een webadres, geef een naam, en eventueel een woord (bv. "op voorraad"). AURIX kijkt elke paar uur en meldt het als de pagina verandert of het woord verschijnt. Dit kost geen AI-budget. ↻ = nu controleren, ⏸ = pauzeren, 🗑 = verwijderen.
 
+## Koppelingen: webhooks en MCP-servers
+
+**Webhooks** laten een ander programma AURIX iets laten weten (bv. Home Assistant als de deurbel gaat, of een script als er een nieuwe order is).
+
+1. Klik bovenaan op **Koppelingen**.
+2. Geef een naam en kies wat er moet gebeuren: **alleen melden** (gratis), **AURIX handelt het af** (typ dan wat AURIX moet doen) of **een agent handelt het af**.
+3. Klik **Webhook maken**. Je ziet één keer het adres en het **geheim**. Bewaar het geheim in het andere programma of je wachtwoordbeheerder, en plak het nergens in een chat.
+4. Testen in PowerShell (vervang `<geheim>` en het adres door wat AURIX toont):
+
+   ```powershell
+   Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8400/api/hooks/..." -Headers @{ "X-AURIX-Secret" = "<geheim>" } -ContentType "application/json" -Body '{"bericht":"test"}'
+   ```
+
+   Je krijgt `notified` of `accepted` terug en ziet een melding in AURIX.
+
+Let op: AURIX luistert alleen op je eigen laptop. Een webhook werkt dus vanaf programma's op dezelfde laptop; vanaf je gsm of een server pas na de stap "altijd aan & op afstand" (M5).
+
+**MCP-servers** geven AURIX extra tools van andere programma's. Voorbeeld: AURIX laten lezen in één map met documenten.
+
+1. Maak de map, bv. `Documenten\AURIX-gedeeld`.
+2. Kopieer in `aurix\backend` het bestand `mcp_servers.example.json` naar `mcp_servers.json`:
+
+   ```powershell
+   cd $HOME\Documents\Ghotra-\aurix\backend
+   Copy-Item mcp_servers.example.json mcp_servers.json
+   notepad mcp_servers.json
+   ```
+
+3. Vervang `JOUWNAAM` door je Windows-gebruikersnaam (gebruik `/` in het pad), sla op.
+4. Start `aurix-server` opnieuw. De eerste keer downloadt `npx` de server (Node heb je al). In **Koppelingen** zie je "verbonden" en de tools met hun niveau: N1 = AURIX mag dit zelf, N2 = eerst jouw goedkeuring.
+5. Vraag bv.: "AURIX, welke bestanden staan er in mijn gedeelde map?"
+
+Voeg alleen servers toe die je vertrouwt: een MCP-server is een programma dat op je laptop draait.
+
+**Gesprekken onthouden:** als een gesprek 30 minuten stil is, zet AURIX er een korte samenvatting van in het **Geheugen** (beslissingen, wat je vertelde, open punten). Zo weet AURIX het later nog. Dat kost minder dan een cent per gesprek. Je ziet en verwijdert ze in **Geheugen**.
+
 ## Het startscherm
 
 - **AURIX staat in het midden**, met onderaan een kleine chatbalk. Typ daar je vraag en druk op Enter. AURIX schuift dan omhoog en het gesprek verschijnt eronder. Met **▾ Inklappen** (of een klik op AURIX) verdwijnt het gesprek weer. **☰ Gesprekken** toont je vorige gesprekken; **＋ Nieuw** begint een nieuw gesprek.
 - **Rond AURIX** staan panelen: tijd, weer, systeem, planning, agents & taken en updates. Klik op een paneel om het te openen.
-- **Bovenaan** staan de knoppen Planning, Agents, Goedkeuringen, Geheugen, Audit en Systeem. Die openen als pop-up; sluiten met **Esc** of **✕**.
+- **Bovenaan** staan de knoppen Planning, Agents, Koppelingen, Goedkeuringen, Geheugen, Audit en Systeem. Die openen als pop-up; sluiten met **Esc** of **✕**.
 - **Weerkaart:** het weerpaneel toont meteen een kaartje van België. Klik erop voor de grote kaart. Met de knop **Europa** zoom je uit naar heel Europa; klik op Brussel of België om terug in te zoomen. Klik op een stad (bv. Gent) om in te zoomen op de gemeenten rond die stad (Zelzate, Eeklo, Lokeren...). Klik op een gemeente voor de details. **← België** of **Esc** gaat terug.
 - Het weer op het startscherm staat standaard op **Gent**. Een andere plaats? Zet in `aurix\backend\.env` (vervang door jouw plaats; de getallen vind je door in Google Maps met de rechtermuisknop op je woonplaats te klikken):
 

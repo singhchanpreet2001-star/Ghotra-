@@ -22,6 +22,7 @@ from aurix.agents.service import AgentError, run_to_dict
 from aurix.automation.monitors import MonitorError, monitor_to_dict
 from aurix.automation.schedule import ScheduleError, validate
 from aurix.automation.scheduler import job_to_dict, notification_to_dict
+from aurix.automation.webhooks import WebhookError, hook_to_dict
 from aurix.backup import list_backups
 from aurix.core.orchestrator import (
     BudgetExceeded,
@@ -107,9 +108,26 @@ async def status(request: Request) -> dict[str, Any]:
             "monitors": "active (web pages checked for changes, no AI cost)"
             if st.monitors.enabled
             else "off (AURIX_MONITORS_ENABLED=false)",
+            "summaries": f"active (conversations quiet for {st.settings.summaries_idle_minutes} min are summarized "
+            "into memory with the fast model)"
+            if st.summaries.enabled
+            else "off (AURIX_SUMMARIES_ENABLED=false)",
+            "webhooks": "active" if st.webhooks.enabled else "off (AURIX_WEBHOOKS_ENABLED=false)",
+            "mcp": _mcp_status(st.mcp),
             "smart_home": "not built (milestone M6)",
         },
     }
+
+
+def _mcp_status(mcp: Any) -> str:
+    s = mcp.status()
+    if s["config_error"]:
+        return f"error in the MCP servers file: {s['config_error']}"
+    if not s["servers"]:
+        return "no MCP servers configured (see mcp_servers.json)"
+    ready = [x for x in s["servers"] if x["status"] == "ready"]
+    tools = sum(len(x["tools"]) for x in ready)
+    return f"{len(ready)} of {len(s['servers'])} MCP servers connected, {tools} tools"
 
 
 def _automation_status(scheduler: Any, settings: Any) -> str:
@@ -855,6 +873,75 @@ async def delete_monitor(monitor_id: str, request: Request) -> dict[str, Any]:
     if not await request.app.state.monitors.delete(monitor_id):
         raise HTTPException(404, "not found")
     return {"deleted": monitor_id}
+
+
+# ------------------------------------------------------------------ webhooks, summaries, MCP (M4 part 3)
+
+
+class WebhookIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    action: Literal["notify", "task", "agent"] = "notify"
+    instruction: str = Field(default="", max_length=4000)
+    agent: Literal["research", "assistant", "qa"] | None = None
+
+
+@owner.get("/webhooks")
+async def list_webhooks(request: Request) -> list[dict[str, Any]]:
+    return [hook_to_dict(h) for h in await request.app.state.webhooks.hooks()]
+
+
+@owner.post("/webhooks")
+async def create_webhook(body: WebhookIn, request: Request) -> dict[str, Any]:
+    """The secret is returned only here, once; AURIX keeps only its hash."""
+    try:
+        h, secret = await request.app.state.webhooks.create(body.title, body.action, body.instruction, body.agent)
+    except WebhookError as e:
+        raise HTTPException(400, str(e)) from e
+    return {**hook_to_dict(h), "secret": secret}
+
+
+@owner.patch("/webhooks/{hook_id}")
+async def patch_webhook(hook_id: str, body: JobPatch, request: Request) -> dict[str, Any]:
+    h = await request.app.state.webhooks.set_enabled(hook_id, body.enabled)
+    if h is None:
+        raise HTTPException(404, "not found")
+    return hook_to_dict(h)
+
+
+@owner.delete("/webhooks/{hook_id}")
+async def delete_webhook(hook_id: str, request: Request) -> dict[str, Any]:
+    if not await request.app.state.webhooks.delete(hook_id):
+        raise HTTPException(404, "not found")
+    return {"deleted": hook_id}
+
+
+@router.post("/api/hooks/{hook_id}", status_code=202)
+async def receive_webhook(hook_id: str, request: Request) -> Response:
+    """Called by external systems: authenticated by the hook's own secret, not the owner token."""
+    secret = request.headers.get("x-aurix-secret")
+    auth = request.headers.get("authorization", "")
+    if not secret and auth.lower().startswith("bearer "):
+        secret = auth[7:].strip()
+    if int(request.headers.get("content-length") or 0) > 64 * 1024:
+        return Response(json.dumps({"status": "body too large (max 64 KB)"}), status_code=413)
+    body = await request.body()
+    status, message = await request.app.state.webhooks.receive(
+        hook_id, secret, body[: 64 * 1024 + 1], request.headers.get("content-type", "")
+    )
+    return Response(json.dumps({"status": message}), status_code=status, media_type="application/json")
+
+
+@owner.post("/conversations/{conversation_id}/summarize")
+async def summarize_conversation(conversation_id: str, request: Request) -> dict[str, Any]:
+    status = await request.app.state.summaries.summarize(conversation_id, force=True)
+    if status == "missing":
+        raise HTTPException(404, "not found")
+    return {"status": status}
+
+
+@owner.get("/mcp")
+async def mcp_status(request: Request) -> dict[str, Any]:
+    return request.app.state.mcp.status()
 
 
 # ------------------------------------------------------------------ backups

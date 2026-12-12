@@ -19,14 +19,17 @@ from aurix.automation.monitor_tools import monitor_tools
 from aurix.automation.monitors import MonitorService
 from aurix.automation.scheduler import Scheduler, TaskOutcome
 from aurix.automation.tools import automation_tools
+from aurix.automation.webhooks import WebhookService
 from aurix.backup import BackupScheduler
 from aurix.config import Settings, get_settings
 from aurix.core.orchestrator import Orchestrator
 from aurix.db import Database
+from aurix.integrations.mcp_client import MCPManager
 from aurix.llm.anthropic_provider import AnthropicProvider
 from aurix.llm.base import LLMProvider
 from aurix.memory.embeddings import EmbeddingService
 from aurix.memory.service import MemoryService
+from aurix.memory.summaries import SummaryService
 from aurix.security import audit
 from aurix.tools.base import ToolRegistry
 from aurix.tools.calculator import calculator_tool
@@ -147,6 +150,17 @@ async def run_scheduled_task(app: FastAPI, job) -> TaskOutcome:
     return TaskOutcome("error", r.conversation_id, r.notice or "no answer", cost)
 
 
+async def run_webhook_task(app: FastAPI, title: str, text: str) -> str | None:
+    """A webhook event handled by AURIX itself: a normal turn in a new conversation; the result as notification."""
+    r = await app.state.orchestrator.send(text, None, scheduled_task=title, conversation_title=title)
+    if r.state == "awaiting_approval":
+        body = "Wacht op jouw goedkeuring."
+    else:
+        body = (r.reply or r.notice or "geen antwoord")[:600]
+    await app.state.scheduler.notify("task", title, body, r.conversation_id)
+    return r.conversation_id
+
+
 async def announce(app: FastAPI, text: str, language: str, fallback: str) -> bool:
     """Say something on the laptop (reminders, finished tasks) when the voice is ready and allowed to."""
     if not app.state.settings.reminders_speak:
@@ -262,9 +276,40 @@ def create_app(
         monitors = MonitorService(db, lambda k, t, b: notify(k, t, b), enabled=settings.monitors_enabled)
         app.state.monitors = monitors
         app.state.orchestrator.services["monitors"] = monitors
+        app.state.summaries = SummaryService(
+            db,
+            prov,
+            settings.model_fast,
+            settings.usd_to_eur,
+            settings.monthly_budget_eur,
+            enabled=settings.summaries_enabled,
+            idle_minutes=settings.summaries_idle_minutes,
+            embeddings=emb,
+        )
+
+        async def hook_agent(agent: str, text: str, created_by: str) -> str | None:
+            run = await agents.start(agent, text, created_by=created_by)
+            return run.conversation_id
+
+        app.state.webhooks = WebhookService(
+            db,
+            notify,
+            lambda title, text: run_webhook_task(app, title, text),
+            hook_agent,
+            enabled=settings.webhooks_enabled,
+        )
+        app.state.mcp = MCPManager(app.state.tools, settings.mcp_config)
+        try:
+            await app.state.mcp.start()
+        except Exception as e:  # never block startup on an external server
+            logging.getLogger("aurix").warning("MCP servers could not all start: %s", e)
         scheduler.start()
         monitors.start()
+        app.state.summaries.start()
         yield
+        await app.state.summaries.stop()
+        await app.state.webhooks.stop()
+        await app.state.mcp.stop()
         await monitors.stop()
         await agents.stop()
         await scheduler.stop()

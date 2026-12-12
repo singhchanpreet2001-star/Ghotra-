@@ -72,6 +72,12 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 * Web content an agent reads is untrusted input, as in chat: it can at most make the agent *propose* an action, which then needs approval.
 * Page monitors never call the model. Only http(s) URLs without credentials; localhost, internal names and private/reserved IP addresses are refused, also after DNS resolution and at each redirect (max 5); pages are capped at 2 MB; minimum interval 30 minutes. Adding a monitor from chat is Level 2. Page text is stored in the AURIX database only to compare.
 
+## Webhooks, MCP servers and summaries (0.10.0)
+
+* **Webhooks** are created only by the owner in the console. Each has a random 32-byte secret, shown once; only its SHA-256 hash is stored and compared in constant time. Unknown hook and wrong secret both answer 404; paused hooks 409; bodies over 64 KB 413; more than one call per 10 s 429. The body is wrapped as untrusted data below the owner's own instruction; any Level-2/3 action it leads to waits for approval. Every call is in the audit log (`webhook.call`). AURIX listens on 127.0.0.1 by default, so only programs on the laptop can reach a hook until remote access (M5) is set up.
+* **MCP servers** are added only by the owner, in `backend/mcp_servers.json` (ignored by git; can hold server-specific tokens in `env`). A local server is a program AURIX starts: add only servers you trust. Each tool gets a level (default Level 2, 0 = off); results are wrapped as untrusted. Local servers get a minimal environment (no AURIX keys) plus the `env` given for them. Agents cannot use MCP tools.
+* **Summaries** send only the visible text of the owner's and AURIX's messages to the fast model (no tool results, so external content cannot plant memories), are refused when they look like credentials, are marked with their source, and respect the monthly budget. Switch off with `AURIX_SUMMARIES_ENABLED=false`.
+
 ## Known limitations (M1)
 
 * Single owner, single static bearer token. The console keeps it in `localStorage`; an XSS bug in the console would expose it. Mitigation now: no third-party scripts, no HTML rendering of model output (plain text only), localhost binding. Planned: passkeys + HttpOnly session cookies (M5).

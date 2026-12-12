@@ -756,3 +756,20 @@ th, td { border-bottom-color: var(--glass-line); }
 .cc-list .run-st.failed, .cc-list .run-st.interrupted { color: var(--bad); }
 .pulse-badge { animation: run-pulse 1.6s infinite; }
 @media (max-width: 760px) { .agent-picks { grid-template-columns: 1fr; } .mon-form { grid-template-columns: 1fr; } .mon-form button { grid-column: 1; } }
+
+/* ------------------------------------------------------------ koppelingen (0.10) */
+.links h2:first-child { margin-top: 4px; }
+.hook-form { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-bottom: 10px; }
+.hook-form textarea { grid-column: 1 / -1; resize: vertical; }
+.hook-form button { grid-column: 2; }
+.hook-secret { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 14px; border: 1px solid rgba(246, 185, 75, 0.5); background: rgba(246, 185, 75, 0.06); margin-bottom: 12px; }
+.hook-secret .row { display: flex; gap: 8px; align-items: center; }
+.hook-secret .primary { align-self: flex-end; margin-top: 6px; }
+.hook-code { display: block; flex: 1; padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.3); word-break: break-all; user-select: all; }
+.mcp-tools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.mcp-tools .chip { font-size: 0.72em; padding: 2px 8px; }
+.mcp-tools .lvl1 { color: var(--ok); }
+.mcp-tools .lvl2 { color: var(--warn); }
+.mcp-tools .lvl3 { color: var(--bad); }
+.mcp-tools .lvl0 { opacity: 0.5; text-decoration: line-through; }
+@media (max-width: 760px) { .hook-form { grid-template-columns: 1fr; } .hook-form button { grid-column: 1; } }

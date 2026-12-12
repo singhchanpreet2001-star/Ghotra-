@@ -1,0 +1,14 @@
+{
+  "servers": {
+    "documenten": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:/Users/JOUWNAAM/Documents/AURIX-gedeeld"],
+      "default_level": 2,
+      "tools": {
+        "read_text_file": 1,
+        "list_directory": 1,
+        "search_files": 1
+      }
+    }
+  }
+}

@@ -107,6 +107,13 @@ class Settings(BaseSettings):
     agents_max_budget_eur: float = 2.0
     # Monitors: web pages AURIX checks for changes (no AI cost).
     monitors_enabled: bool = True
+    # Conversation summaries into memory (M4 part 3): one small fast-model call per finished conversation.
+    summaries_enabled: bool = True
+    summaries_idle_minutes: int = 30
+    # Webhooks (M4 part 3): external systems can trigger AURIX at /api/hooks/{id} with the hook's secret.
+    webhooks_enabled: bool = True
+    # MCP servers (M4 part 3): JSON file with external tool servers; empty = none.
+    mcp_config: Path | None = Path("./mcp_servers.json")
 
     # Reminders and scheduled tasks (M4)
     scheduler_enabled: bool = True
