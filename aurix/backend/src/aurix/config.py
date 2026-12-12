@@ -95,6 +95,13 @@ class Settings(BaseSettings):
     # Interrupt AURIX by saying "AURIX" or "stop" while it speaks.
     voice_barge_in: bool = True
 
+    # Weather for the HUD around the AURIX core and the `weather` tool (Open-Meteo, no key; only these
+    # coordinates are sent). Set your own town: name plus latitude/longitude.
+    weather_enabled: bool = True
+    weather_place: str = "Brussel"
+    weather_latitude: float = 50.85
+    weather_longitude: float = 4.35
+
     # Reminders and scheduled tasks (M4)
     scheduler_enabled: bool = True
     # A run missed while the laptop was off still happens if it is at most this many hours late.

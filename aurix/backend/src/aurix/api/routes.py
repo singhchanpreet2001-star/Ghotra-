@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from aurix import __version__
 from aurix.automation.schedule import ScheduleError, validate
@@ -27,7 +27,7 @@ from aurix.core.orchestrator import (
     NotFound,
     approval_to_dict,
 )
-from aurix.db import ApprovalRequest, AuditEvent, Conversation, Message
+from aurix.db import ApprovalRequest, AuditEvent, Conversation, MemoryItem, Message
 from aurix.documents.extract import SUPPORTED, ExtractionError, extract_text
 from aurix.llm.costs import spent_this_month_usd
 from aurix.memory.service import KINDS, to_dict
@@ -655,6 +655,54 @@ class ReadIn(BaseModel):
 @owner.post("/notifications/read")
 async def read_notifications(body: ReadIn, request: Request) -> dict[str, Any]:
     return {"marked": await request.app.state.scheduler.mark_read(body.ids)}
+
+
+# ------------------------------------------------------------------ HUD / command center
+
+
+@owner.get("/hud")
+async def hud(request: Request) -> dict[str, Any]:
+    """Everything the console shows around the AURIX core and in the command center, in one call.
+
+    Weather comes from Open-Meteo (cached 15 minutes); everything else is AURIX's own data."""
+    st = request.app.state
+    sched = st.scheduler
+    jobs = await sched.jobs()
+    notes = await sched.notifications(limit=6)
+    async with st.db.sessionmaker() as s:
+        spent_usd = await spent_this_month_usd(s)
+        pending = (
+            await s.execute(select(func.count(ApprovalRequest.id)).where(ApprovalRequest.status == "pending"))
+        ).scalar_one()
+        memories = (
+            await s.execute(select(func.count(MemoryItem.id)).where(MemoryItem.status == "active"))
+        ).scalar_one()
+    wsvc = getattr(st, "weather", None)
+    weather = await wsvc.current() if wsvc else None
+    weather_error = (
+        None if weather else ("off" if wsvc is None or not getattr(wsvc, "enabled", True) else wsvc.last_error)
+    )
+    lis = st.listener
+    return {
+        "version": __version__,
+        "now": datetime.now(UTC),
+        "timezone": st.settings.timezone,
+        "weather": weather,
+        "weather_error": weather_error,
+        "upcoming": [job_to_dict(j) for j in jobs if j.next_run is not None][:4],
+        "tasks": [job_to_dict(j) for j in jobs if j.kind == "task"][:6],
+        "jobs_active": len(jobs),
+        "notifications": [notification_to_dict(n) for n in notes],
+        "notifications_unread": await sched.unread(),
+        "approvals_pending": pending,
+        "memory_items": memories,
+        "budget": {
+            "monthly_eur": st.settings.monthly_budget_eur,
+            "spent_eur": round(spent_usd * st.settings.usd_to_eur, 4),
+        },
+        "voice": {"phase": lis.status.phase, "listening": lis.status.listening, "state": st.voice.state},
+        "model_configured": st.provider.configured(),
+    }
 
 
 # ------------------------------------------------------------------ backups

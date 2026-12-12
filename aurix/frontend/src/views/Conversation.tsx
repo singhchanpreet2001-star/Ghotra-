@@ -12,6 +12,7 @@ import {
 import { core, textVoice, trackLevel } from "../core";
 import { ApprovalCard } from "./ApprovalCard";
 import { Core, useCorePhase } from "./Core";
+import { HudLeft, HudRight } from "./Hud";
 
 const LANG: Record<string, string> = { nl: "Nederlands", en: "English", pa: "ਪੰਜਾਬੀ" };
 
@@ -127,10 +128,12 @@ export function Conversation({
   onChange,
   voiceReady,
   openRequest,
+  onZoom,
 }: {
   onChange: () => void;
   voiceReady?: boolean;
   openRequest?: { id: string; n: number } | null;
+  onZoom?: () => void;
 }) {
   const [list, setList] = useState<ConversationSummary[]>([]);
   const [current, setCurrent] = useState<ConversationDetail | null>(null);
@@ -334,7 +337,11 @@ export function Conversation({
 
       <section className="chat">
         <div className="stage">
-          <Core size={coreSize} label />
+          <HudLeft />
+          <button className="core-zoom" onClick={onZoom} title="Inzoomen: AURIX-commandocentrum">
+            <Core size={coreSize} label />
+          </button>
+          <HudRight />
           {phase === "speaking" && (
             <button
               className="stop-speaking"

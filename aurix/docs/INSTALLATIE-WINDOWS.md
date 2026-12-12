@@ -187,6 +187,20 @@ Hoort AURIX je niet? Kijk in Windows bij **Instellingen → Systeem → Geluid**
 - Klik op **Bureaubladmeldingen aanzetten** en kies **Toestaan**: dan zie je herinneringen ook als de browser op de achtergrond staat.
 - Let op: AURIX kan je alleen herinneren als `aurix-server` draait. Stond je laptop uit, dan komt een herinnering tot 6 uur later nog door; daarna zie je "Gemist".
 
+## Commandocentrum, tijd en weer
+
+- In het gesprek zie je naast AURIX links de tijd en het weer, rechts je volgende afspraak en de nieuwste update.
+- **Klik op AURIX** (of op het AURIX-logo linksboven) om in te zoomen: dan zie je het commandocentrum met tijd, weer voor 3 dagen, je planning, je agents/taken, updates en het systeem. Klik op een paneel om die pagina te openen. **Esc** of **✕** gaat terug.
+- Het weer staat standaard op Brussel. Een andere plaats? Zet in `aurix\backend\.env` (vervang door jouw plaats; de getallen vind je door in Google Maps met de rechtermuisknop op je woonplaats te klikken):
+
+  ```
+  AURIX_WEATHER_PLACE=Antwerpen
+  AURIX_WEATHER_LATITUDE=51.22
+  AURIX_WEATHER_LONGITUDE=4.40
+  ```
+
+  Daarna `aurix-server` opnieuw starten.
+
 ## Back-ups
 
 AURIX maakt elke 24 uur zelf een back-up van al je gegevens (gesprekken, geheugen, documenten, rapporten) in `aurix\backend\data\backups`. De 7 nieuwste blijven bewaard. Op de pagina **System** zie je ze, en met **Back up now** maak je er meteen een.

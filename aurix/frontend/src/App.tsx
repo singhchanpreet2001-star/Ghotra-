@@ -5,6 +5,8 @@ import { Conversation } from "./views/Conversation";
 import { Core } from "./views/Core";
 import { Approvals, Audit, Memory, System } from "./views/Panels";
 import { Planning } from "./views/Planning";
+import { CommandCenter } from "./views/Hud";
+import { refreshHud } from "./hud";
 import { watchNotifications } from "./notify";
 
 type View = "conversation" | "planning" | "approvals" | "memory" | "audit" | "system";
@@ -45,6 +47,11 @@ export default function App() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openConv, setOpenConv] = useState<{ id: string; n: number } | null>(null);
+  const [zoom, setZoom] = useState(false);
+  const openZoom = () => {
+    refreshHud();
+    setZoom(true);
+  };
   const openConversation = (id: string) => {
     setOpenConv((o) => ({ id, n: (o?.n ?? 0) + 1 }));
     setView("conversation");
@@ -83,7 +90,7 @@ export default function App() {
   return (
     <div className="shell">
       <nav className="rail">
-        <div className="brand"><Core size={34} /> AURIX</div>
+        <button className="brand" onClick={openZoom} title="AURIX-commandocentrum"><Core size={34} /> AURIX</button>
         {NAV.map((n) => (
           <button key={n.id} className={view === n.id ? "active" : ""} onClick={() => setView(n.id)}>
             <span className="icon">{n.icon}</span>
@@ -111,7 +118,12 @@ export default function App() {
       </nav>
       <main>
         {view === "conversation" && (
-          <Conversation onChange={refresh} voiceReady={status?.voice?.state === "ready"} openRequest={openConv} />
+          <Conversation
+            onChange={refresh}
+            voiceReady={status?.voice?.state === "ready"}
+            openRequest={openConv}
+            onZoom={openZoom}
+          />
         )}
         {view === "planning" && <Planning onChange={refresh} onOpenConversation={openConversation} />}
         {view === "approvals" && <Approvals onChange={refresh} />}
@@ -119,6 +131,7 @@ export default function App() {
         {view === "audit" && <Audit />}
         {view === "system" && <System status={status} />}
       </main>
+      {zoom && <CommandCenter onClose={() => setZoom(false)} onNavigate={setView} onOpenConversation={openConversation} />}
     </div>
   );
 }

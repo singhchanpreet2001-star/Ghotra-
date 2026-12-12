@@ -98,6 +98,7 @@ def settings(tmp_path: Path) -> Settings:
         backup_enabled=False,
         backup_dir=tmp_path / "backups",
         scheduler_enabled=False,  # tests drive the scheduler by hand (Scheduler.tick)
+        weather_enabled=False,  # no network in tests; test_weather.py fakes Open-Meteo
         _env_file=None,
     )
 

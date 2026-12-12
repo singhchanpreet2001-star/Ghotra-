@@ -153,6 +153,45 @@ export interface AppNotification {
   read: boolean;
 }
 
+export interface WeatherDay {
+  date: string;
+  min: number | null;
+  max: number | null;
+  rain_chance: number | null;
+  description: string;
+  icon: string;
+}
+
+export interface Weather {
+  place: string;
+  temperature: number | null;
+  feels_like: number | null;
+  wind_kmh: number | null;
+  precipitation_mm: number | null;
+  description: string;
+  icon: string;
+  days: WeatherDay[];
+  source: string;
+}
+
+export interface Hud {
+  version: string;
+  now: string;
+  timezone: string;
+  weather: Weather | null;
+  weather_error: string | null;
+  upcoming: Job[];
+  tasks: Job[];
+  jobs_active: number;
+  notifications: AppNotification[];
+  notifications_unread: number;
+  approvals_pending: number;
+  memory_items: number;
+  budget: { monthly_eur: number; spent_eur: number };
+  voice: { phase: string; listening: boolean; state: string };
+  model_configured: boolean;
+}
+
 export interface SystemStatus {
   version: string;
   env: string;
@@ -349,6 +388,7 @@ export const api = {
     return res.blob();
   },
   backups: () => call<BackupList>("GET", "/api/backups"),
+  hud: () => call<Hud>("GET", "/api/hud"),
   jobs: (all = false) => call<Job[]>("GET", `/api/jobs${all ? "?all=true" : ""}`),
   createJob: (j: { kind: Job["kind"]; title?: string; text: string; start: string; repeat: Repeat; every?: number; language?: string }) =>
     call<Job>("POST", "/api/jobs", j),

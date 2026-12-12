@@ -33,9 +33,20 @@ from aurix.voice.listener import VoiceListener, VoiceReply
 from aurix.voice.service import VoiceService
 from aurix.world.reports import make_report_tool
 from aurix.world.science import make_science_tool
+from aurix.world.weather import WeatherService, make_weather_tool
 
 
-def build_registry(settings: Settings) -> ToolRegistry:
+def weather_service(settings: Settings) -> WeatherService:
+    return WeatherService(
+        settings.weather_place,
+        settings.weather_latitude,
+        settings.weather_longitude,
+        settings.timezone,
+        enabled=settings.weather_enabled,
+    )
+
+
+def build_registry(settings: Settings, weather: WeatherService | None = None) -> ToolRegistry:
     reg = ToolRegistry()
     for tool in [
         calculator_tool,
@@ -48,6 +59,8 @@ def build_registry(settings: Settings) -> ToolRegistry:
         reg.register(tool)
     if settings.science_search_enabled:
         reg.register(make_science_tool(settings.openalex_mailto))
+    if settings.weather_enabled:
+        reg.register(make_weather_tool(weather or weather_service(settings)))
     return reg
 
 
@@ -148,7 +161,8 @@ def create_app(
         app.state.settings = settings
         app.state.db = db
         app.state.provider = prov
-        app.state.tools = registry or build_registry(settings)
+        app.state.weather = weather_service(settings)
+        app.state.tools = registry or build_registry(settings, app.state.weather)
         emb = embeddings or EmbeddingService(
             settings.embedding_model, settings.embedding_cache_dir, enabled=settings.semantic_memory
         )

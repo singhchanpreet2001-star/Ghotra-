@@ -2,6 +2,17 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.8.0] – 2026-12-12 — HUD around AURIX and the command center
+
+### Added
+- HUD around the core in the conversation: on the left the time (with seconds), date and the weather now; on the right the next item from the planning and the latest update, with the unread count.
+- Command center: click the core (or the AURIX logo in the menu) to zoom in. AURIX is large in the middle, with clickable glass panels around it: time (date, week number), weather with a 3-day forecast, system (AI model, voice, memory, budget bar, version), planning (next items, "over 25 min"), agents & tasks (each AI task with its last result, runs and cost, plus waiting approvals), and updates (an update opens its conversation). Esc or ✕ to go back.
+- Weather from Open-Meteo (free, no account or key), cached for 15 minutes; also the `weather` tool (Level 1), so AURIX can include it in, for example, a morning briefing. Settings: `AURIX_WEATHER_ENABLED`, `AURIX_WEATHER_PLACE`, `AURIX_WEATHER_LATITUDE`, `AURIX_WEATHER_LONGITUDE` (default Brussel).
+- `GET /api/hud`: everything the HUD shows, in one call.
+
+### Changed
+- The ■ Stop button now sits under the core, so it does not cover the HUD.
+
 ## [0.7.0] – 2026-12-12 — Console: AURIX always in view
 
 ### Changed

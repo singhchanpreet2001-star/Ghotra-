@@ -59,6 +59,11 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 * Runs count toward the monthly budget and stop when it is reached; each run's cost is shown.
 * Every create, pause, delete and run is in the audit log (`job.*`). Reminder texts and task results are stored in the AURIX database like conversations.
 
+## Weather and the HUD (0.8.0)
+
+* The weather comes from Open-Meteo (api.open-meteo.com) over HTTPS. Only the configured coordinates and time zone are sent: no name, token, account or conversation content. The answer is parsed as numbers and fixed codes; no text from it reaches the model as instructions. Switch it off with `AURIX_WEATHER_ENABLED=false`.
+* `GET /api/hud` needs the owner token, like every other API call.
+
 ## Known limitations (M1)
 
 * Single owner, single static bearer token. The console keeps it in `localStorage`; an XSS bug in the console would expose it. Mitigation now: no third-party scripts, no HTML rendering of model output (plain text only), localhost binding. Planned: passkeys + HttpOnly session cookies (M5).
