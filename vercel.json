@@ -1,6 +1,35 @@
 {
   "framework": null,
   "outputDirectory": "public",
-  "functions": { "api/*.js": { "maxDuration": 300 } },
-  "crons": [{ "path": "/api/check", "schedule": "0 6 * * *" }]
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 300
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/check?u=5",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/check?u=8",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/check?u=11",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/check?u=14",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/check?u=17",
+      "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/check?u=20",
+      "schedule": "0 20 * * *"
+    }
+  ]
 }

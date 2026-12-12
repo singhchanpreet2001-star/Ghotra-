@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
-import { r, env, pasRegelsToe } from '../lib/core.js';
+import { waitUntil } from '@vercel/functions';
+import { r, env, pasRegelsToe, controleer } from '../lib/core.js';
 
 // Compacte samenvatting voor de widget op het vergrendelscherm (Scriptable).
 const U = { dringend: 0, belangrijk: 1, normaal: 2, laag: 3 };
@@ -17,12 +18,17 @@ export default async function handler(req, res) {
     const lijst = ids.length ? await r('MGET', ...ids.map((i) => 'sum:' + i)) : [];
     const mails = lijst.filter(Boolean).map((s) => { const x = JSON.parse(s); return pasRegelsToe(x, x.afzender); }).filter(todo);
     mails.sort((a, b) => (U[a.urgentie] - U[b.urgentie]) || String(b.datum).localeCompare(String(a.datum)));
+    const laatste = await r('GET', 'laatste_controle');
     res.status(200).json({
       todo: mails.length,
       dringend: mails.filter((m) => m.urgentie === 'dringend').length,
       items: mails.slice(0, 3).map((m) => ({ titel: String(m.titel || m.onderwerp || '').slice(0, 45), urgentie: m.urgentie })),
-      laatste: await r('GET', 'laatste_controle'),
+      laatste,
     });
+    // Elke keer dat de widget ververst: als de laatste controle >15 min geleden is, op de achtergrond nieuwe mails ophalen.
+    if (!laatste || Date.now() - Date.parse(laatste) > 15 * 60 * 1000) {
+      if (await r('SET', 'widget:controle', '1', 'NX', 'EX', '600')) waitUntil(controleer(200000).catch(() => {}));
+    }
   } catch (e) {
     res.status(500).json({ fout: e.message });
   }
