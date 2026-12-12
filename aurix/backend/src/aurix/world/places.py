@@ -171,3 +171,38 @@ REGIONS: list[Region] = [
 
 def region(region_id: str) -> Region | None:
     return next((r for r in REGIONS if r["id"] == region_id), None)
+
+
+# Zoomed out: large European cities (Dutch names where they are common).
+EUROPE: list[Place] = [
+    _p("Brussel", 50.847, 4.357),
+    _p("Amsterdam", 52.370, 4.895),
+    _p("Luxemburg", 49.611, 6.130),
+    _p("Parijs", 48.857, 2.352),
+    _p("Marseille", 43.296, 5.370),
+    _p("Londen", 51.507, -0.128),
+    _p("Edinburgh", 55.953, -3.189),
+    _p("Dublin", 53.350, -6.260),
+    _p("Reykjavik", 64.147, -21.942),
+    _p("Lissabon", 38.722, -9.139),
+    _p("Madrid", 40.417, -3.704),
+    _p("Barcelona", 41.385, 2.173),
+    _p("Rome", 41.903, 12.496),
+    _p("Milaan", 45.464, 9.190),
+    _p("Zürich", 47.377, 8.540),
+    _p("München", 48.135, 11.582),
+    _p("Berlijn", 52.520, 13.405),
+    _p("Kopenhagen", 55.676, 12.568),
+    _p("Oslo", 59.914, 10.752),
+    _p("Stockholm", 59.329, 18.069),
+    _p("Helsinki", 60.170, 24.938),
+    _p("Riga", 56.950, 24.105),
+    _p("Warschau", 52.230, 21.012),
+    _p("Praag", 50.075, 14.438),
+    _p("Wenen", 48.208, 16.373),
+    _p("Boedapest", 47.498, 19.040),
+    _p("Boekarest", 44.427, 26.103),
+    _p("Athene", 37.984, 23.728),
+    _p("Istanbul", 41.008, 28.978),
+    _p("Kiev", 50.450, 30.523),
+]

@@ -33,7 +33,7 @@ from aurix.llm.costs import spent_this_month_usd
 from aurix.memory.service import KINDS, to_dict
 from aurix.security import audit
 from aurix.security.auth import require_owner
-from aurix.world.places import REGIONS
+from aurix.world.places import EUROPE, REGIONS
 from aurix.world.places import region as region_by_id
 
 log = logging.getLogger("aurix.api")
@@ -716,6 +716,9 @@ async def weather_map(request: Request, region: str | None = None) -> dict[str, 
             {"name": r["name"], "lat": r["lat"], "lon": r["lon"], "id": r["id"]} for r in REGIONS
         ]
         info = None
+    elif region == "europe":
+        places = [dict(p) for p in EUROPE]
+        info = {"id": "europe", "name": "Europa", "lat": 50.0, "lon": 10.0}
     else:
         r = region_by_id(region)
         if r is None:

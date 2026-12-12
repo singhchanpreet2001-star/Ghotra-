@@ -1,6 +1,6 @@
 [project]
 name = "aurix"
-version = "0.8.0"
+version = "0.8.1"
 description = "AURIX personal AI operating system: core backend"
 requires-python = ">=3.11"
 dependencies = [

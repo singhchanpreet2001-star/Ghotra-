@@ -37,7 +37,7 @@ const NAV: { id: HudView; label: string; icon: string }[] = [
   { id: "system", label: "Systeem", icon: "◎" },
 ];
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function Modal({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -45,7 +45,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   }, [onClose]);
   return (
     <div className="modal" role="dialog" aria-label={title} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal-panel">
+      <div className={`modal-panel${wide ? " wide" : ""}`}>
         <header className="modal-head">
           <Core size={34} />
           <span className="modal-title">{title}</span>
@@ -124,7 +124,7 @@ export function Home({
 
       {popup === "weather" && <WeatherMap home={hud?.weather?.place} onClose={() => setPopup(null)} />}
       {popup && popup !== "weather" && (
-        <Modal title={TITLES[popup]} onClose={close}>
+        <Modal title={TITLES[popup]} wide={popup === "audit" || popup === "system"} onClose={close}>
           {popup === "planning" && <Planning onChange={refresh} onOpenConversation={openConversation} />}
           {popup === "approvals" && <Approvals onChange={refresh} />}
           {popup === "memory" && <Memory />}

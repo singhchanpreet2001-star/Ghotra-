@@ -192,7 +192,7 @@ Hoort AURIX je niet? Kijk in Windows bij **Instellingen → Systeem → Geluid**
 - **AURIX staat in het midden**, met onderaan een kleine chatbalk. Typ daar je vraag en druk op Enter. AURIX schuift dan omhoog en het gesprek verschijnt eronder. Met **▾ Inklappen** (of een klik op AURIX) verdwijnt het gesprek weer. **☰ Gesprekken** toont je vorige gesprekken; **＋ Nieuw** begint een nieuw gesprek.
 - **Rond AURIX** staan panelen: tijd, weer, systeem, planning, agents & taken en updates. Klik op een paneel om het te openen.
 - **Bovenaan** staan de knoppen Planning, Goedkeuringen, Geheugen, Audit en Systeem. Die openen als pop-up; sluiten met **Esc** of **✕**.
-- **Weerkaart:** klik op het weerpaneel. Je ziet België met het weer in de grote steden. Klik op een stad (bv. Gent) om in te zoomen op de gemeenten rond die stad (Zelzate, Eeklo, Lokeren...). Klik op een gemeente voor de details. **← België** of **Esc** gaat terug.
+- **Weerkaart:** het weerpaneel toont meteen een kaartje van België. Klik erop voor de grote kaart. Met de knop **Europa** zoom je uit naar heel Europa; klik op Brussel of België om terug in te zoomen. Klik op een stad (bv. Gent) om in te zoomen op de gemeenten rond die stad (Zelzate, Eeklo, Lokeren...). Klik op een gemeente voor de details. **← België** of **Esc** gaat terug.
 - Het weer op het startscherm staat standaard op **Gent**. Een andere plaats? Zet in `aurix\backend\.env` (vervang door jouw plaats; de getallen vind je door in Google Maps met de rechtermuisknop op je woonplaats te klikken):
 
   ```

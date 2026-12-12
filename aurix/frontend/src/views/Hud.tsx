@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import type { AppNotification, Hud, Job } from "../api";
 import { STATUS_NL, ago, relative } from "../hud";
+import { MiniBelgium } from "./WeatherMap";
 
 export type HudView = "planning" | "approvals" | "memory" | "audit" | "system";
 
@@ -82,29 +83,27 @@ export function ClockWidget({ now, hud }: { now: Date; hud: Hud | null }) {
 export function WeatherWidget({ hud, onMap }: { hud: Hud | null; onMap: () => void }) {
   const w = hud?.weather;
   return (
-    <Widget title={w ? `Weer · ${w.place}` : "Weer"} icon="☁" i={1} onClick={onMap} hint="Kaart">
+    <Widget title={w ? `Weer · ${w.place}` : "Weer · België"} icon="☁" i={1} onClick={onMap} hint="Kaart">
+      {w && (
+        <div className="wx-now-line">
+          <span className="wx">{w.icon}</span>
+          <strong>{deg(w.temperature)}</strong>
+          <span className="cap">{w.description}</span>
+          <span className="muted">voelt {deg(w.feels_like)} · {w.wind_kmh == null ? "–" : Math.round(w.wind_kmh)} km/u</span>
+        </div>
+      )}
+      <MiniBelgium home={w?.place} />
       {w ? (
-        <>
-          <div className="cc-weather-now">
-            <span className="wx big">{w.icon}</span>
-            <div>
-              <div className="cc-temp">{deg(w.temperature)}</div>
-              <div className="cc-sub cap">{w.description}</div>
-            </div>
-          </div>
-          <div className="cc-sub">Voelt als {deg(w.feels_like)} · wind {w.wind_kmh == null ? "–" : Math.round(w.wind_kmh)} km/u</div>
-          <ul className="cc-days">
-            {w.days.map((d, i) => (
-              <li key={d.date}>
-                <span className="cap">{dayName(d.date, i)}</span>
-                <span className="wx">{d.icon}</span>
-                <span>{deg(d.min)} / {deg(d.max)}</span>
-                <span className="muted">{d.rain_chance == null ? "" : `☂ ${d.rain_chance}%`}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="cc-source">Bron: Open-Meteo</div>
-        </>
+        <ul className="wx-days">
+          {w.days.map((d, i) => (
+            <li key={d.date}>
+              <span className="cap">{dayName(d.date, i)}</span>
+              <span className="wx">{d.icon}</span>
+              <span>{deg(d.min)}/{deg(d.max)}</span>
+              <span className="muted">{d.rain_chance == null ? "" : `☂${d.rain_chance}%`}</span>
+            </li>
+          ))}
+        </ul>
       ) : (
         <p className="cc-sub">
           {hud?.weather_error === "off"

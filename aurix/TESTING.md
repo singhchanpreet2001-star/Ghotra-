@@ -48,6 +48,7 @@ npm run build      # type-check + production build
 
 | Date | What | Result |
 |---|---|---|
+| 2026-12-12 | 0.8.1: compact Planning pop-up; mini Belgium map in the weather panel; large map Belgium → Europa → Brussel (back to Belgium) → Gent → Esc, Esc; no page errors (demo weather) | passed; screenshots `docs/screenshots/home-0.8.png`, `weather-map-europe.png` |
 | 2026-12-12 | 0.8.0: home screen in Chromium with a demo model, seeded reminders/tasks/notification and faked weather: panels around the core, chat opens under the core and folds away, conversation list, Planning as pop-up (Esc closes), weather map: Belgium → Gent → Zelzate, Esc back to Belgium and closed; narrow window (900 px) shows core and chat only; no page errors. Weather tests use a faked Open-Meteo (`httpx.MockTransport`) because this environment cannot reach api.open-meteo.com | passed; screenshots `docs/screenshots/home-0.8.png`, `home-chat-0.8.png`, `weather-map-belgium.png`, `weather-map-gent.png`. Live weather **not verified here**; check on the laptop |
 | 2026-12-11 | `pytest` on SQLite | 59 passed |
 | 2026-12-11 | API tests on PostgreSQL 16 | 13 passed |

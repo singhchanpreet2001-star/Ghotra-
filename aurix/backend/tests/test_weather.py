@@ -173,3 +173,11 @@ def test_weather_map_api(client: TestClient) -> None:
     assert g["region"]["name"] == "Gent" and g["places"][0]["id"] == "gent"
     assert "Zelzate" in [p["name"] for p in g["places"]]
     assert client.get("/api/weather/map?region=atlantis").status_code == 404
+
+
+def test_weather_map_europe(client: TestClient) -> None:
+    client.app.state.weather = FakeMapWeather()  # type: ignore[attr-defined]
+    e = client.get("/api/weather/map?region=europe").json()
+    names = [p["name"] for p in e["places"]]
+    assert e["region"]["name"] == "Europa" and {"Brussel", "Parijs", "Londen", "Berlijn"} <= set(names)
+    assert len(names) <= 50  # one Open-Meteo request

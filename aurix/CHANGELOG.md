@@ -2,6 +2,16 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.8.1] – 2026-12-12 — Smaller pop-ups, Belgium map in the weather panel, Europe
+
+### Changed
+- Pop-ups (Planning, Goedkeuringen, Geheugen; Audit and Systeem a little wider) are now compact cards just under the top buttons, over a lightly dimmed home screen.
+- The weather panel next to AURIX shows a small map of Belgium with the weather in the large cities, plus today and the next two days.
+
+### Added
+- The weather map zooms out to Europe (button "Europa"): 30 large European cities with their weather. Click Brussel or Belgium to zoom back in. European borders from Natural Earth (public domain), bundled with AURIX.
+- `GET /api/weather/map?region=europe`.
+
 ## [0.8.0] – 2026-12-12 — Home screen with the command center, weather map of Belgium
 
 ### Changed
