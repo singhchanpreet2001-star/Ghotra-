@@ -45,6 +45,13 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 * Backups contain the whole database and workspace in plain (unencrypted) zip files. Keep the backup folder private. Placing it in a synced cloud folder copies all AURIX data to that provider. Encrypted backups are planned with M5.
 * Restore only from the command line while AURIX is stopped; archives are checked for path traversal, and the current state is backed up first.
 
+## Voice (M3)
+
+* Speech recognition and synthesis run locally. Audio is processed in memory and never written to disk; only the recognised text enters the conversation (and is sent to the model provider like any message).
+* Hands-free listening is off by default and is switched on by the owner (console or `AURIX_VOICE_LISTEN`). While on, every utterance near the microphone is transcribed locally to look for "AURIX".
+* Anyone within earshot can give AURIX a Level-1 command by voice (questions, web search, saving memories or reports). **Voice never approves Level-2/3 actions**: those wait for the owner in the console. Switch hands-free off when others are around if that matters.
+* A transcript is ordinary input: a TV or video saying "AURIX, …" is treated as a command. The approval gate is the control for anything consequential.
+
 ## Known limitations (M1)
 
 * Single owner, single static bearer token. The console keeps it in `localStorage`; an XSS bug in the console would expose it. Mitigation now: no third-party scripts, no HTML rendering of model output (plain text only), localhost binding. Planned: passkeys + HttpOnly session cookies (M5).

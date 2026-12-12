@@ -8,7 +8,7 @@ Decisions that need personal information, credentials, money or an architectural
 
 ## Needed before M3 (voice)
 3. **Where will AURIX listen?** Laptop only, or also a dedicated room device (e.g. a small always-on box with a conference microphone)?
-4. **Punjabi voice output.** Preference between (a) a local open voice (free, lower quality; some models have non-commercial licences), (b) a cloud voice with a natural Punjabi voice (small monthly cost, text leaves the house), or (c) Punjabi text replies with Dutch/English speech. Gurmukhi or Romanized for on-screen Punjabi by default?
+4. **Punjabi voice output** (still open after M3 part 1: Punjabi speech is *understood*, replies are shown as text). Measured options: (a) Meta MMS Punjabi voice, local and free, robotic, needs PyTorch (~1 GB), licence CC-BY-NC 4.0 (non-commercial); (b) Azure Neural TTS (pa-IN voices), natural, free tier 0.5 M characters/month, needs an Azure account and key, reply text leaves the house. Preference between (a) a local open voice (free, lower quality; some models have non-commercial licences), (b) a cloud voice with a natural Punjabi voice (small monthly cost, text leaves the house), or (c) Punjabi text replies with Dutch/English speech. Gurmukhi or Romanized for on-screen Punjabi by default?
 5. **Voice personality:** voice gender/tone, formality (je/u in Dutch), name pronunciation.
 
 ## Needed before M5 (always-on & mobile)

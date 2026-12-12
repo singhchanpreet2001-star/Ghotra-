@@ -94,6 +94,7 @@ def settings(tmp_path: Path) -> Settings:
         monthly_budget_eur=10.0,
         # No model downloads or background backups in ordinary tests; dedicated tests switch these on.
         semantic_memory=False,
+        voice_enabled=False,
         backup_enabled=False,
         backup_dir=tmp_path / "backups",
         _env_file=None,

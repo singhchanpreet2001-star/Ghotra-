@@ -12,7 +12,7 @@ from typing import Any, Literal
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -82,13 +82,14 @@ async def status(request: Request) -> dict[str, Any]:
         },
         "approvals_pending": pending,
         "semantic_memory": st.embeddings.status(),
+        "voice": {**st.voice.status(), "listener": _listener_dict(st.listener)},
         "backups": vars(st.backups.status),
         "audit": chain,
         "subsystems": {
             "core": "active",
             "memory": _memory_status(st.embeddings),
             "security": "active",
-            "voice": "not built (milestone M3)",
+            "voice": _voice_status(st.voice, st.listener),
             "world": "active (web search and fetch, scholarly search, documents, reports)"
             if st.settings.web_tools_enabled
             else "partly active (web tools disabled in settings; scholarly search, documents, reports)",
@@ -96,6 +97,18 @@ async def status(request: Request) -> dict[str, Any]:
             "smart_home": "not built (milestone M6)",
         },
     }
+
+
+def _voice_status(voice: Any, listener: Any) -> str:
+    if voice.state == "ready":
+        return (
+            "active (listening for 'AURIX')" if listener.status.listening else "active (push-to-talk; hands-free off)"
+        )
+    if voice.state == "loading":
+        return "loading (speech models downloading or starting)"
+    if voice.state == "off":
+        return "off (AURIX_VOICE_ENABLED=false)"
+    return f"unavailable: {voice.detail}"
 
 
 def _memory_status(emb: Any) -> str:
@@ -455,6 +468,80 @@ async def list_documents(request: Request) -> list[dict[str, Any]]:
     if not folder.is_dir():
         return []
     return [{"path": f"documents/{p.name}", "bytes": p.stat().st_size} for p in sorted(folder.iterdir()) if p.is_file()]
+
+
+# ------------------------------------------------------------------ voice
+
+
+def _listener_dict(listener: Any) -> dict[str, Any]:
+    st = listener.status
+    return {
+        "listening": st.listening,
+        "phase": st.phase,
+        "last_heard": st.last_heard,
+        "last_command": st.last_command,
+        "error": st.error,
+        "history": st.history,
+    }
+
+
+@owner.get("/voice")
+async def voice_status(request: Request) -> dict[str, Any]:
+    st = request.app.state
+    return {**st.voice.status(), "listener": _listener_dict(st.listener)}
+
+
+@owner.post("/voice/transcribe")
+async def voice_transcribe(file: UploadFile, request: Request) -> dict[str, Any]:
+    st = request.app.state
+    if not st.voice.ready:
+        raise HTTPException(503, f"Voice is {st.voice.state}. {st.voice.detail}".strip())
+    limit = st.settings.max_audio_mb * 1024 * 1024
+    data = await file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, f"recording is larger than {st.settings.max_audio_mb} MB")
+    try:
+        t = await st.voice.transcribe(data)
+    except Exception as e:
+        raise HTTPException(400, f"could not understand the recording ({type(e).__name__})") from e
+    return {"text": t.text, "language": t.language, "probability": t.probability, "seconds": t.seconds}
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=20_000)
+    language: Literal["nl", "en", "pa"]
+
+
+@owner.post("/voice/speak")
+async def voice_speak(body: SpeakIn, request: Request) -> Response:
+    voice = request.app.state.voice
+    if not voice.ready:
+        raise HTTPException(503, f"Voice is {voice.state}. {voice.detail}".strip())
+    if not voice.can_speak(body.language):
+        raise HTTPException(409, f"No voice installed for language '{body.language}'.")
+    wav = await voice.wav_for(body.text, body.language)
+    if wav is None:
+        raise HTTPException(400, "nothing to speak")
+    return Response(content=wav, media_type="audio/wav")
+
+
+class ListenIn(BaseModel):
+    on: bool
+
+
+@owner.post("/voice/listen")
+async def voice_listen(body: ListenIn, request: Request) -> dict[str, Any]:
+    st = request.app.state
+    try:
+        if body.on:
+            await st.listener.start()
+        else:
+            await st.listener.stop()
+    except Exception as e:
+        raise HTTPException(409, f"Could not start listening: {e}") from e
+    async with st.db.sessionmaker() as s:
+        await audit.record(s, "owner", "voice.listen.on" if body.on else "voice.listen.off", None, {})
+    return _listener_dict(st.listener)
 
 
 # ------------------------------------------------------------------ backups

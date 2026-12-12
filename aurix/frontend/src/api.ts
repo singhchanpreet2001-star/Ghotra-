@@ -130,8 +130,27 @@ export interface SystemStatus {
   approvals_pending: number;
   audit: ChainStatus;
   subsystems: Record<string, string>;
+  voice?: VoiceStatus;
   semantic_memory: { state: "off" | "loading" | "ready" | "unavailable"; model: string; detail: string };
   backups: BackupStatus;
+}
+
+export interface VoiceListener {
+  listening: boolean;
+  phase: "off" | "listening" | "awake" | "thinking" | "speaking";
+  last_heard: string | null;
+  last_command: string | null;
+  error: string | null;
+  history: { heard: string; reply: string }[];
+}
+
+export interface VoiceStatus {
+  state: "off" | "loading" | "ready" | "unavailable";
+  detail: string;
+  speech_recognition: string;
+  speech_recognition_punjabi: string;
+  voices: Record<string, string>;
+  listener: VoiceListener;
 }
 
 export interface BackupStatus {
@@ -269,6 +288,27 @@ export const api = {
   correctMemory: (id: string, content: string) => call<MemoryItem>("POST", `/api/memory/${id}/correct`, { content }),
   outdateMemory: (id: string) => call<MemoryItem>("POST", `/api/memory/${id}/outdated`),
   deleteMemory: (id: string) => call<unknown>("DELETE", `/api/memory/${id}`),
+  voice: () => call<VoiceStatus>("GET", "/api/voice"),
+  listen: (on: boolean) => call<VoiceListener>("POST", "/api/voice/listen", { on }),
+  transcribe: async (audio: Blob) => {
+    const form = new FormData();
+    form.append("file", audio, "recording.webm");
+    const res = await fetch("/api/voice/transcribe", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${auth.get() ?? ""}` },
+      body: form,
+    });
+    return parse<{ text: string; language: string; probability: number; seconds: number }>(res);
+  },
+  speak: async (text: string, language: string) => {
+    const res = await fetch("/api/voice/speak", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${auth.get() ?? ""}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ text, language }),
+    });
+    if (!res.ok) return parse<never>(res);
+    return res.blob();
+  },
   backups: () => call<BackupList>("GET", "/api/backups"),
   backupNow: () => call<{ name: string; bytes: number }>("POST", "/api/backups"),
   audit: () => call<{ chain: ChainStatus; events: AuditEvent[] }>("GET", "/api/audit"),

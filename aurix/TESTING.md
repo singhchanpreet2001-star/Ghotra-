@@ -18,7 +18,7 @@ AURIX_TEST_DATABASE_URL=postgresql+asyncpg://aurix:<pw>@127.0.0.1:5432/aurix_tes
 
 The suite uses `ScriptedProvider` (tests/conftest.py), a test double that returns queued model responses and records every request. It exists only in tests; the application never falls back to scripted answers.
 
-### What is covered (85 tests; one needs the real embedding model, see AURIX_TEST_EMBEDDING_CACHE)
+### What is covered (112 tests; two need real local models: AURIX_TEST_EMBEDDING_CACHE, AURIX_TEST_VOICE_CACHE)
 
 | Area | Tests |
 |---|---|
@@ -30,6 +30,7 @@ The suite uses `ScriptedProvider` (tests/conftest.py), a test double that return
 | Memory | add/search/correct/outdate/delete, expiry, refusal of credentials and IBANs, assumption labelling |
 | Orchestrator (via HTTP) | plain turn; L1 tool; L2 pause → approve → execute; decline with note; parallel calls returned together in order; L3 phrase; cancel; budget guard (HTTP 402); LLM errors surfaced; loop bound; memory in context; routing visible/overridable; transcript ordering |
 | Anthropic adapter | request shape (effort, caching, refusal fallbacks, server tools, container), error translation, missing credentials, web search cost; a streamed response with web search fed through the real SDK (events, usage, container) |
+| Voice (M3) | wake word variants and non-matches (nl/en/pa); speakable text; WAV and browser webm/opus decoding; VAD segmentation; listener: wake + command + spoken reply, follow-up window, bare "AURIX" + beep, window expiry, approval notice, Punjabi reply without a voice; missing extra reported; API transcribe/speak/listen (limits, 409/503); one voice conversation with approvals announced and "busy" when an approval waits; real models (set `AURIX_TEST_VOICE_CACHE`): Piper speech → VAD → Whisper → wake word + command in Dutch and English |
 | Semantic memory & backups (M2 part 2) | meaning-based search across languages (toy embedder), keyword fallback, backfill and re-index, corrections indexed, missing package reported, status; real model (set `AURIX_TEST_EMBEDDING_CACHE`): nl/en/Gurmukhi/Romanized Punjabi queries and an unrelated query; backup contents, restore with safety copy, pruning, zip-slip refusal, CLI, scheduler, API |
 | World / research (M2) | science search over mocked OpenAlex/arXiv (formatting, untrusted wrapper, partial failure); `report_save` never overwrites and refuses non-http links; text extraction from PDF/DOCX/XLSX; uploads (sanitised names, de-duplication, type and size limits, unreadable files removed); `pause_turn` resumed in the same container; sources per message; web tools switchable; SSE stream (text, tool steps, final result, errors, resumed approvals); additive schema upgrade of a 0.1.x database |
 
@@ -57,6 +58,12 @@ npm run build      # type-check + production build
 | 2026-12-11 | 0.3.0: `pytest` on SQLite, with the real embedding model | 85 passed |
 | 2026-12-11 | 0.3.0: API, M2 and backup-API tests on PostgreSQL 16 (backup via `pg_dump`) | 33 passed |
 | 2026-12-11 | 0.3.0: `aurix-server` on a copy of a 0.2.0 database: columns added, backup made at startup, model loaded, existing memory indexed, Dutch question found it by meaning; System page with "Back up now" in Chromium | passed; screenshot `docs/screenshots/m2-system-backups.png` |
+| 2026-12-12 | 0.4.0: `pytest` with real embedding and voice models, run 5× (the real voice test speaks each sentence 3×) | 112 passed every run |
+| 2026-12-12 | 0.4.0: wake word on generated speech, 8 variants × 4 commands + 4 sentences without it | found 32/32, false wakes 0/32 (before the 1.5 s re-check: 25/32) |
+| 2026-12-12 | 0.4.0: speech models compared on generated speech (Piper nl/en, Meta MMS Punjabi): Whisper base/small/large-v3-turbo, two Punjabi Whisper models | choice and numbers in ADR 0006 |
+| 2026-12-12 | 0.4.0: listener end to end with real models (VAD → Whisper → wake word → handler → Piper): Dutch and English 2.8 s per utterance, Punjabi 7.5–10 s (CPU of this environment); Punjabi command in correct Gurmukhi | passed |
+| 2026-12-12 | 0.4.0: `aurix-server` with voice: models load, `/api/voice/speak` returns speech, a webm/opus recording is transcribed ("Goede middag, ik ben AURIX…"), console push-to-talk with Chromium's fake microphone → transcription → message | passed; screenshot `docs/screenshots/m3-system-voice.png` |
+| 2026-12-12 | 0.4.0: hands-free listening on a real microphone | **not verified here** (no audio device in this environment); first live test on the laptop |
 | 2026-12-11 | Owner's Windows laptop (Python 3.12, Node 26): install per docs/INSTALLATIE-WINDOWS.md, login, live chat with the Anthropic API | works after two fixes found here: chat crashed without a time zone database (added `tzdata`), and token/hash mix-ups (added `check` and `new-token --save`) |
 
 ## Manual acceptance checklist (run once a key is configured)
@@ -72,3 +79,7 @@ npm run build      # type-check + production build
 9. "Maak hier een rapport van en bewaar het" → a file appears in `workspace/reports` with a sources section.
 10. Save "Mijn moeder is jarig op 14 maart", start a new conversation and ask "When is mum's birthday?" → found (System page shows "semantic + keyword search").
 11. System page → "Back up now" → a new zip appears; `python -m aurix.backup list` shows it.
+12. System page → Voice shows "Ready" → 🎤 in the composer: say "Hoeveel is twaalf keer drie?" → the text appears and is sent; with 🔊 on the reply is read aloud.
+13. System page → "Listen for “AURIX”" → say "AURIX, hoe laat is het?" → spoken answer; then within 8 s "En in India?" (no wake word) → answered.
+14. Say "AURIX, maak een bestand plan.md" → AURIX says the approval waits in the console; nothing is written until approved there.
+15. Say a Punjabi question after "AURIX" → it appears in Gurmukhi in the 🎙 conversation; AURIX says (in Dutch) the answer is in the console.

@@ -18,7 +18,7 @@ flowchart TB
   subgraph Interfaces
     UI[Console - React/TS<br/>built]
     PHONE[Phone - PWA + push<br/>next M5]
-    VOICE[Voice node - local<br/>next M3]
+    VOICE[Voice - local, in Core<br/>M3]
   end
 
   subgraph Core[AURIX Core - Python/FastAPI]
@@ -134,15 +134,17 @@ Web search and fetch run as Anthropic server tools (`web_search_20260318`, `web_
 
 Streaming: the provider takes an optional event sink; with it, the Anthropic adapter uses the SDK's streaming API and forwards text deltas and server-tool activity. The API turns these into server-sent events (`/api/chat/stream`); the turn runs to completion even if the browser disconnects, so the transcript stays consistent.
 
-### Voice intelligence [next: M3]
-A separate **voice node** process on the machine with the microphone:
+### Voice intelligence [M3 part 1: built]
+The listener runs inside Core (ADR 0006):
 
 ```
-mic -> Silero VAD -> openWakeWord ("aurix", custom-trained) -> [wake] -> record until silence
-    -> faster-whisper (local, language auto nl/en/pa) -> Core WebSocket -> reply text
-    -> TTS: Piper (nl, en; local) | Punjabi: evaluated in M3 (see OPEN_QUESTIONS) -> speaker
+mic -> Silero VAD -> utterance -> faster-whisper small (local; Punjabi -> Punjabi-trained Whisper)
+    -> starts with "AURIX"? (fuzzy) -> command -> orchestrator (voice conversation) -> reply
+    -> Piper (nl_BE / en_GB, local; Punjabi: text only for now) -> speaker
 ```
-Barge-in: VAD keeps running during playback; speech stops TTS. Push-to-talk hotkey as fallback. Before the wake word nothing leaves the process; after it, only the recognized *text* goes to Core (audio is not sent to the cloud when local STT is used).
+While AURIX thinks or speaks the microphone is ignored. Push-to-talk and "read aloud" in the console use the same
+service through `/api/voice/transcribe` and `/api/voice/speak`. Audio never leaves the machine and is not stored;
+only the recognised text enters the conversation (and from there, like any message, goes to the model provider).
 
 ### Agent network [next: M4]
 An agent = name + instructions + allowed tool subset + model tier + budget. The orchestrator delegates through a `delegate_to_agent` tool; the sub-agent runs its own bounded loop and returns a structured result. Agents share context only through explicit handoff payloads and shared memory, never through each other's transcripts. Approval rules are unchanged inside agents. First agents: Research, Personal Assistant, Quality Assurance; then Financial, Software Engineering, Business Strategy, Science, Security.

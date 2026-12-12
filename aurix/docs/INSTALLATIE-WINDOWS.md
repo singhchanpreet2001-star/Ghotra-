@@ -41,7 +41,7 @@ cd $HOME\Documents\Ghotra-\aurix\backend
 python -m venv .venv
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[semantic]"
+pip install -e ".[semantic,voice]"
 ```
 
 - Bij `Set-ExecutionPolicy` vraagt Windows misschien om bevestiging: typ `J` (of `Y`) en druk op Enter.
@@ -152,13 +152,26 @@ cd $HOME\Documents\Ghotra-
 git pull
 cd aurix\backend
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[semantic]"
+pip install -e ".[semantic,voice]"
 cd ..\frontend
 npm ci
 npm run build
 ```
 
 Start daarna AURIX opnieuw (`cd ..\backend` en `aurix-server`). Je gesprekken en geheugen blijven bewaard: bij het starten voegt AURIX zelf nieuwe kolommen toe aan de database als een nieuwe versie die nodig heeft.
+
+## Spraak ("AURIX, …")
+
+De eerste keer dat AURIX start met spraak, downloadt het de spraakmodellen (ongeveer 0,6 GB). Op de pagina **System** staat bij **Voice** dan "loading"; daarna "Ready". De eerste keer dat je Punjabi spreekt komt er nog ongeveer 1,5 GB bij (het Punjabi-model); dat eerste antwoord duurt dus lang.
+
+- **🎤 (naast het tekstvak):** klik, praat, klik nog eens. Je browser vraagt de eerste keer om de microfoon: kies **Toestaan**.
+- **🔊:** AURIX leest zijn antwoorden voor (Nederlands en Engels; Punjabi verschijnt als tekst).
+- **Handsfree:** pagina **System** → **Listen for "AURIX"**. Zeg dan bijvoorbeeld: "AURIX, wat staat er vandaag op de planning?". Je hoort een piepje als je alleen "AURIX" zegt; stel dan je vraag. Na een antwoord kun je 8 seconden lang een vervolgvraag stellen zonder "AURIX".
+- Wil je dat AURIX altijd meteen luistert bij het starten: zet `AURIX_VOICE_LISTEN=true` in `.env`.
+- Goedkeuren gaat nooit met je stem: AURIX zegt dan dat er een goedkeuring in de console wacht.
+- Opnames worden niet bewaard; alles gebeurt op je laptop.
+
+Hoort AURIX je niet? Kijk in Windows bij **Instellingen → Systeem → Geluid** welke microfoon de standaard is, en of **Privacy en beveiliging → Microfoon** toegang voor apps aan staat.
 
 ## Back-ups
 

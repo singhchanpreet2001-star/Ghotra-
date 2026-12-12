@@ -38,10 +38,14 @@ Part 2 ✅ (0.3.0, 2026-12-11, verified here with the real embedding model):
 - **Exit test:** the "home energy management" research example produces a cited report.
 
 ## M3 – Voice
-- Voice node: Silero VAD, openWakeWord with a custom-trained "AURIX" model, push-to-talk fallback
-- Local speech-to-text with faster-whisper (model size chosen after laptop benchmark)
-- Text-to-speech: Piper voices for Dutch and English; Punjabi option chosen by evaluation
-- Barge-in (interrupt speech), microphone status and voice activity visualisation in the console
+Part 1 ✅ (0.4.0, 2026-12-12; verified here with real models on generated speech, first live test on the laptop pending). Design: ADR 0006.
+- [x] Hands-free: Silero VAD + local Whisper; wake word "AURIX" detected in the transcript (fuzzy, nl/en/pa); beep on bare "AURIX"; follow-up window
+- [x] Local speech-to-text: faster-whisper `small`; Punjabi re-transcribed with a Punjabi-trained Whisper model
+- [x] Text-to-speech: Piper voices nl_BE (Nathalie) and en_GB (Alba); spoken notices for approvals, long answers and errors
+- [x] Console: push-to-talk 🎤, "read replies aloud" 🔊, hands-free switch and live status on the System page
+- [ ] Punjabi voice output (owner decision, OPEN_QUESTIONS #4)
+- [ ] Barge-in (interrupt AURIX while it speaks)
+- [ ] Custom openWakeWord model, only if transcription-based wake detection proves too CPU-hungry or unreliable
 - **Exit test:** wake word false-accept rate measured over 24 h of background audio; end-to-end latency measured.
 
 ## M4 – Agents, tasks & automation

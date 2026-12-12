@@ -27,6 +27,8 @@ from aurix.tools.calculator import calculator_tool
 from aurix.tools.clock import make_clock_tool
 from aurix.tools.memory_tools import memory_tools
 from aurix.tools.workspace import make_workspace_tools
+from aurix.voice.listener import VoiceListener, VoiceReply
+from aurix.voice.service import VoiceService
 from aurix.world.reports import make_report_tool
 from aurix.world.science import make_science_tool
 
@@ -46,11 +48,54 @@ def build_registry(settings: Settings) -> ToolRegistry:
     return reg
 
 
+VOICE_THREAD_MINUTES = 15
+
+
+async def voice_turn(app: FastAPI, text: str, language: str) -> VoiceReply:
+    """Run a spoken command as a normal turn, continuing the voice conversation if it is recent."""
+    from datetime import UTC, datetime, timedelta
+
+    from aurix.core.orchestrator import BudgetExceeded, ConversationBusy
+    from aurix.db import Conversation
+    from aurix.llm.costs import record_usage  # noqa: F401 - usage is recorded by the orchestrator
+
+    orch = app.state.orchestrator
+    cid = app.state.voice_conversation
+    if cid:
+        async with app.state.db.sessionmaker() as s:
+            conv = await s.get(Conversation, cid)
+            updated = conv.updated_at if conv else None
+            if updated is not None and updated.tzinfo is None:
+                updated = updated.replace(tzinfo=UTC)
+            if conv is None or updated is None or datetime.now(UTC) - updated > timedelta(minutes=VOICE_THREAD_MINUTES):
+                cid = None
+    try:
+        result = await orch.send(text, cid)
+    except ConversationBusy:
+        return VoiceReply("", language, notice="busy")
+    except BudgetExceeded as e:
+        return VoiceReply(str(e), "en", notice="error")
+    if cid is None:
+        async with app.state.db.sessionmaker() as s:
+            conv = await s.get(Conversation, result.conversation_id)
+            if conv is not None:
+                conv.title = "🎙 " + conv.title
+                await s.commit()
+    app.state.voice_conversation = result.conversation_id
+    lang = result.language or language
+    if result.state == "awaiting_approval":
+        return VoiceReply(result.reply or "", lang, notice="approval")
+    if result.reply is None and result.notice:
+        return VoiceReply("", lang, notice="error")
+    return VoiceReply(result.reply or "", lang)
+
+
 def create_app(
     settings: Settings | None = None,
     provider: LLMProvider | None = None,
     registry: ToolRegistry | None = None,
     embeddings: EmbeddingService | None = None,
+    voice: VoiceService | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -90,7 +135,38 @@ def create_app(
         backups = BackupScheduler(settings, audit_event)
         app.state.backups = backups
         backups.start()
+
+        vs = voice or VoiceService(
+            settings.stt_model,
+            {"nl": settings.tts_voice_nl, "en": settings.tts_voice_en, "pa": settings.tts_voice_pa},
+            settings.voice_cache_dir,
+            enabled=settings.voice_enabled,
+            stt_model_pa=settings.stt_model_pa,
+        )
+        app.state.voice = vs
+        app.state.voice_conversation = None
+        app.state.listener = VoiceListener(
+            vs,
+            lambda text, lang: voice_turn(app, text, lang),
+            follow_up_seconds=settings.voice_follow_up_seconds,
+            input_device=settings.voice_input_device,
+            on_event=audit_event,
+        )
+        vs.start()
+
+        async def autostart_listener() -> None:
+            await vs.wait_ready()
+            if settings.voice_listen and vs.ready:
+                try:
+                    await app.state.listener.start()
+                except Exception as e:
+                    app.state.listener.status.error = f"{type(e).__name__}: {e}"
+                    logging.getLogger("aurix").warning("voice listener could not start: %s", e)
+
+        voice_task = asyncio.create_task(autostart_listener())
         yield
+        voice_task.cancel()
+        await app.state.listener.stop()
         background.cancel()
         await backups.stop()
         await db.dispose()

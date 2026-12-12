@@ -69,7 +69,22 @@ function pendingUser(text: string): ChatMessage {
   return { id: "pending", role: "user", text, tools: [], model: null, created_at: "" };
 }
 
-export function Conversation({ onChange }: { onChange: () => void }) {
+const SPEAK_KEY = "aurix.speakReplies";
+
+async function playReply(r: TurnResult) {
+  if (!r.reply || !r.language) return;
+  try {
+    const blob = await api.speak(r.reply, r.language);
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audio.onended = () => URL.revokeObjectURL(url);
+    await audio.play();
+  } catch {
+    /* no voice for this language, or voice not ready: the text is on screen */
+  }
+}
+
+export function Conversation({ onChange, voiceReady }: { onChange: () => void; voiceReady?: boolean }) {
   const [list, setList] = useState<ConversationSummary[]>([]);
   const [current, setCurrent] = useState<ConversationDetail | null>(null);
   const [input, setInput] = useState("");
@@ -80,6 +95,9 @@ export function Conversation({ onChange }: { onChange: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [recording, setRecording] = useState<"idle" | "recording" | "transcribing">("idle");
+  const [speakReplies, setSpeakReplies] = useState(() => localStorage.getItem(SPEAK_KEY) === "1");
+  const recorder = useRef<MediaRecorder | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -109,6 +127,7 @@ export function Conversation({ onChange }: { onChange: () => void }) {
   }, []);
 
   async function afterTurn(r: TurnResult) {
+    if (speakReplies) playReply(r);
     setLast(r);
     await open(r.conversation_id);
     setLast(r);
@@ -118,8 +137,8 @@ export function Conversation({ onChange }: { onChange: () => void }) {
     onChange();
   }
 
-  async function send() {
-    const text = input.trim();
+  async function send(spoken?: string) {
+    const text = (spoken ?? input).trim();
     if (!text || busy) return;
     setBusy(true);
     setError(null);
@@ -138,11 +157,51 @@ export function Conversation({ onChange }: { onChange: () => void }) {
       );
     } catch (e) {
       setError((e as Error).message);
-      setInput(text);
+      if (!spoken) setInput(text);
       setLive(null);
       setBusy(false);
       if (current?.id) open(current.id);
     }
+  }
+
+  async function toggleRecording() {
+    if (recording === "recording") {
+      recorder.current?.stop();
+      return;
+    }
+    setError(null);
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setError("No microphone access. Allow the microphone for this page in the browser.");
+      return;
+    }
+    const rec = new MediaRecorder(stream);
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      setRecording("transcribing");
+      try {
+        const t = await api.transcribe(new Blob(chunks, { type: rec.mimeType }));
+        setRecording("idle");
+        if (t.text) await send(t.text);
+        else setInfo("I did not hear any words.");
+      } catch (e) {
+        setRecording("idle");
+        setError((e as Error).message);
+      }
+    };
+    recorder.current = rec;
+    rec.start();
+    setRecording("recording");
+  }
+
+  function toggleSpeak() {
+    const next = !speakReplies;
+    setSpeakReplies(next);
+    localStorage.setItem(SPEAK_KEY, next ? "1" : "0");
   }
 
   async function cancel() {
@@ -296,13 +355,29 @@ export function Conversation({ onChange }: { onChange: () => void }) {
               rows={2}
               disabled={busy || current?.state === "awaiting_approval"}
             />
+            <button
+              className={`ghost attach ${recording === "recording" ? "rec" : ""}`}
+              title={voiceReady ? (recording === "recording" ? "Stop and send" : "Speak (click, talk, click again)") : "Voice is not ready (see System)"}
+              disabled={!voiceReady || busy || recording === "transcribing"}
+              onClick={toggleRecording}
+            >
+              {recording === "recording" ? "⏹" : recording === "transcribing" ? "…" : "🎤"}
+            </button>
+            <button
+              className={`ghost attach ${speakReplies ? "on" : ""}`}
+              title={speakReplies ? "Replies are read aloud (click to stop)" : "Read replies aloud"}
+              disabled={!voiceReady}
+              onClick={toggleSpeak}
+            >
+              {speakReplies ? "🔊" : "🔈"}
+            </button>
             <select value={tier} onChange={(e) => setTier(e.target.value as Tier | "auto")} title="Model tier">
               <option value="auto">Auto</option>
               <option value="fast">Fast</option>
               <option value="standard">Standard</option>
               <option value="deep">Deep</option>
             </select>
-            <button className="primary" onClick={send} disabled={busy || !input.trim()}>Send</button>
+            <button className="primary" onClick={() => send()} disabled={busy || !input.trim()}>Send</button>
           </div>
         </div>
       </section>

@@ -15,7 +15,7 @@ def test_health_is_public_but_api_needs_token(client: TestClient) -> None:
     assert client.get("/api/status", headers={"Authorization": "Bearer wrong"}).status_code == 401
     st = client.get("/api/status").json()
     assert st["llm"]["configured"] is True
-    assert st["subsystems"]["voice"].startswith("not built")
+    assert st["subsystems"]["voice"].startswith("off")
 
 
 def test_plain_chat_turn(client: TestClient, provider: ScriptedProvider) -> None:

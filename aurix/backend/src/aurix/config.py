@@ -73,6 +73,21 @@ class Settings(BaseSettings):
     backup_interval_hours: float = 24.0
     backup_keep: int = 7
 
+    # Voice (M3). Needs: pip install -e ".[voice]". All speech processing runs locally; audio is never stored.
+    voice_enabled: bool = True
+    voice_listen: bool = False  # start hands-free listening ("AURIX ...") when the server starts
+    stt_model: str = "small"  # faster-whisper size: base | small | medium | large-v3-turbo
+    # Whisper alone recognises Punjabi poorly; Punjabi speech is re-transcribed with this Punjabi model
+    # (downloaded on first Punjabi use, ~1.5 GB, MIT licence). Empty = use stt_model for Punjabi too.
+    stt_model_pa: str = "aipanjab/faster-whisper-medium-pa"
+    tts_voice_nl: str = "nl_BE-nathalie-medium"
+    tts_voice_en: str = "en_GB-alba-medium"
+    tts_voice_pa: str = ""  # no local Punjabi voice yet (see docs/OPEN_QUESTIONS.md)
+    voice_cache_dir: Path = Path("./data/models")
+    voice_follow_up_seconds: float = 8.0
+    voice_input_device: str | None = None
+    max_audio_mb: int = 20
+
     # Sandboxed file workspace that file tools may touch. Nothing outside it is reachable.
     workspace_dir: Path = Path("./data/workspace")
 

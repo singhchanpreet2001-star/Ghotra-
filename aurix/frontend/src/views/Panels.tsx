@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type Approval, type AuditEvent, type BackupList, type ChainStatus, type MemoryItem, type SystemStatus, type ToolInfo } from "../api";
+import { api, type Approval, type AuditEvent, type BackupList, type VoiceStatus, type ChainStatus, type MemoryItem, type SystemStatus, type ToolInfo } from "../api";
 import { ApprovalCard } from "./ApprovalCard";
 
 const fmt = (s: string | null) => (s ? new Date(s.endsWith("Z") || s.includes("+") ? s : s + "Z").toLocaleString() : "");
@@ -179,6 +179,7 @@ export function System({ status }: { status: SystemStatus | null }) {
           ))}
         </div>
       </div>
+      <Voice />
       <Backups />
       <h2>Tools available to AURIX</h2>
       <table>
@@ -242,6 +243,73 @@ function Backups() {
         {error && <p className="error">{error}</p>}
         <p className="muted small">
           Restore: stop AURIX, then run <code>python -m aurix.backup restore &lt;file&gt; --yes</code> in the backend folder.
+        </p>
+      </div>
+    </>
+  );
+}
+
+function Voice() {
+  const [v, setV] = useState<VoiceStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api.voice().then(setV).catch((e) => setError((e as Error).message));
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, []);
+  if (!v) return null;
+
+  async function toggle() {
+    if (!v) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.listen(!v.listener.listening);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      load();
+    }
+  }
+
+  const PHASE: Record<string, string> = {
+    off: "off", listening: "listening for “AURIX”", awake: "heard “AURIX”, waiting for your question",
+    thinking: "thinking", speaking: "speaking",
+  };
+  return (
+    <>
+      <h2>Voice</h2>
+      <div className="card">
+        {v.state === "ready" ? (
+          <p className="ok">Ready · speech recognition {v.speech_recognition} (Punjabi: {v.speech_recognition_punjabi})</p>
+        ) : (
+          <p className="warn">Voice is {v.state}{v.detail ? `: ${v.detail}` : ""}</p>
+        )}
+        <p className="muted small">
+          Voices: {Object.entries(v.voices).map(([l, n]) => `${l} ${n}`).join(" · ") || "none"}
+          {!v.voices.pa && " · Punjabi replies are shown as text (no local Punjabi voice yet)"}
+        </p>
+        <p>Hands-free: <strong>{PHASE[v.listener.phase] ?? v.listener.phase}</strong></p>
+        <button className="primary" disabled={busy || v.state !== "ready"} onClick={toggle}>
+          {v.listener.listening ? "Stop listening" : "Listen for “AURIX”"}
+        </button>
+        {v.listener.error && <p className="error">{v.listener.error}</p>}
+        {error && <p className="error">{error}</p>}
+        {v.listener.last_heard && <p className="muted small">Last heard: “{v.listener.last_heard}”</p>}
+        {v.listener.history.length > 0 && (
+          <ul className="plain">
+            {v.listener.history.slice().reverse().map((h, i) => (
+              <li key={i}><strong>🎙 {h.heard}</strong> <span className="muted">→ {h.reply}</span></li>
+            ))}
+          </ul>
+        )}
+        <p className="muted small">
+          Say “AURIX” followed by your question, e.g. “AURIX, wat staat er vandaag op de planning?”. After a reply you can
+          ask a follow-up for a few seconds without saying “AURIX”. Voice never approves actions: approvals stay in the console.
+          Audio is processed on this computer and not stored.
         </p>
       </div>
     </>

@@ -83,14 +83,17 @@ export default function App() {
             <span className={`dot ${status?.audit.ok ? "on" : "bad"}`} /> Audit {status?.audit.ok ? "intact" : "broken"}
           </div>
           <div className="statusline">
-            <span className="dot off" /> Voice: not built yet
+            <span className={`dot ${status?.voice?.listener.listening ? "on" : status?.voice?.state === "ready" ? "on" : "off"}`} />{" "}
+            Voice: {status?.voice?.listener.listening
+              ? "listening for “AURIX”"
+              : status?.voice?.state === "ready" ? "push-to-talk" : status?.voice?.state ?? "…"}
           </div>
           <div className="statusline muted">€{status?.budget.spent_eur.toFixed(2)} / €{status?.budget.monthly_eur.toFixed(0)} this month</div>
           <button className="link" onClick={() => { auth.clear(); setAuthed(false); setError(null); }}>Lock</button>
         </div>
       </nav>
       <main>
-        {view === "conversation" && <Conversation onChange={refresh} />}
+        {view === "conversation" && <Conversation onChange={refresh} voiceReady={status?.voice?.state === "ready"} />}
         {view === "approvals" && <Approvals onChange={refresh} />}
         {view === "memory" && <Memory />}
         {view === "audit" && <Audit />}

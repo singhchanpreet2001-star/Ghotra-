@@ -2,6 +2,19 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.4.0] – 2026-12-12 — Milestone M3, part 1: voice
+
+### Added
+- Hands-free voice: say "AURIX, …" and get a spoken answer. Local voice activity detection (Silero), local speech recognition (faster-whisper `small`), wake word found in the transcript (also "Aurics", "Oryx", "ORIX", "ਔਰਿਕਸ"; optionally after "hey"/"ok"). "AURIX" alone gives a beep and waits for the question; after a reply a follow-up needs no wake word for 8 seconds.
+- When Whisper drops the wake word at the start of a sentence, the first 1.5 s are checked again; on generated test speech the wake word is now found 32/32 times (was 25/32), with no false wakes.
+- Punjabi speech recognition with a Punjabi-trained Whisper model (`aipanjab/faster-whisper-medium-pa`, downloaded on first Punjabi use).
+- Local speech synthesis with Piper (Belgian Dutch "Nathalie", British English "Alba"); links and markdown are not read aloud; long answers end with "the rest is in the console". Punjabi replies stay text for now (see OPEN_QUESTIONS #4).
+- Console: 🎤 push-to-talk, 🔊 read replies aloud, Voice card on the System page (hands-free on/off, what AURIX heard, recent voice exchanges), voice status in the sidebar.
+- API: `GET /api/voice`, `POST /api/voice/transcribe`, `POST /api/voice/speak`, `POST /api/voice/listen`.
+- Voice turns go into one "🎙" conversation (continued for 15 minutes); approvals are announced, never given by voice.
+- Settings: `AURIX_VOICE_ENABLED`, `AURIX_VOICE_LISTEN`, `AURIX_STT_MODEL`, `AURIX_STT_MODEL_PA`, `AURIX_TTS_VOICE_NL`, `AURIX_TTS_VOICE_EN`, `AURIX_TTS_VOICE_PA`, `AURIX_VOICE_CACHE_DIR`, `AURIX_VOICE_FOLLOW_UP_SECONDS`, `AURIX_VOICE_INPUT_DEVICE`, `AURIX_MAX_AUDIO_MB`.
+- Optional install: `pip install -e ".[voice]"` (faster-whisper, piper-tts, sounddevice).
+
 ## [0.3.0] – 2026-12-11 — Milestone M2, part 2: semantic memory and backups
 
 ### Added
