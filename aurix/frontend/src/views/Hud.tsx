@@ -1,12 +1,11 @@
-/** The HUD around the AURIX core (time, weather, next item, latest update) and the zoomed-in command center. */
-import { useEffect, type ReactNode } from "react";
+/** The widgets of the AURIX home screen around the core: time, weather, system, planning, agents & tasks, updates. */
+import type { ReactNode } from "react";
 import type { AppNotification, Hud, Job } from "../api";
-import { STATUS_NL, ago, relative, useHud, useNow } from "../hud";
-import { Core } from "./Core";
+import { STATUS_NL, ago, relative } from "../hud";
 
-export type HudView = "conversation" | "planning" | "approvals" | "memory" | "audit" | "system";
+export type HudView = "planning" | "approvals" | "memory" | "audit" | "system";
 
-const VOICE_NL: Record<string, string> = {
+export const VOICE_NL: Record<string, string> = {
   off: "spraak uit",
   idle: "stand-by",
   listening: "luistert",
@@ -34,62 +33,7 @@ function dayName(iso: string, i: number): string {
 
 const jobIcon = (j: Job) => (j.kind === "task" ? "◇" : "⏰");
 
-/* ------------------------------------------------------------------ compact HUD beside the core */
-
-export function HudLeft() {
-  const hud = useHud();
-  const now = useNow();
-  const w = hud?.weather;
-  return (
-    <div className="hud-side left">
-      <div className="hud-chip">
-        <div className="hud-time">{time(now)}<span className="sec">{String(now.getSeconds()).padStart(2, "0")}</span></div>
-        <div className="hud-sub">{longDate(now)}</div>
-      </div>
-      <div className="hud-chip">
-        {w ? (
-          <>
-            <div className="hud-weather"><span className="wx">{w.icon}</span> {deg(w.temperature)}</div>
-            <div className="hud-sub">{w.description} · {w.place}</div>
-          </>
-        ) : (
-          <div className="hud-sub">Weer: {hud?.weather_error === "off" ? "uit" : "niet bereikbaar"}</div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-export function HudRight() {
-  const hud = useHud();
-  const now = useNow(30_000);
-  const next = hud?.upcoming[0];
-  const update = hud?.notifications[0];
-  return (
-    <div className="hud-side right">
-      <div className="hud-chip">
-        <div className="hud-kicker">Volgende</div>
-        {next ? (
-          <div className="hud-line"><span>{jobIcon(next)} {next.title}</span><em>{relative(next.next_run, now)}</em></div>
-        ) : (
-          <div className="hud-sub">Niets gepland</div>
-        )}
-      </div>
-      <div className="hud-chip">
-        <div className="hud-kicker">
-          Updates {!!hud?.notifications_unread && <span className="badge info">{hud.notifications_unread}</span>}
-        </div>
-        {update ? (
-          <div className="hud-line"><span>{update.title}</span><em>{ago(update.created_at, now)}</em></div>
-        ) : (
-          <div className="hud-sub">Geen meldingen</div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ command center (zoomed in) */
+/* ------------------------------------------------------------------ home widgets */
 
 function Widget({
   title,
@@ -125,7 +69,7 @@ function Widget({
   );
 }
 
-function ClockWidget({ now, hud }: { now: Date; hud: Hud | null }) {
+export function ClockWidget({ now, hud }: { now: Date; hud: Hud | null }) {
   return (
     <Widget title="Tijd" icon="◴" i={0}>
       <div className="cc-clock">{time(now, true)}</div>
@@ -135,10 +79,10 @@ function ClockWidget({ now, hud }: { now: Date; hud: Hud | null }) {
   );
 }
 
-function WeatherWidget({ hud }: { hud: Hud | null }) {
+export function WeatherWidget({ hud, onMap }: { hud: Hud | null; onMap: () => void }) {
   const w = hud?.weather;
   return (
-    <Widget title={w ? `Weer · ${w.place}` : "Weer"} icon="☁" i={1}>
+    <Widget title={w ? `Weer · ${w.place}` : "Weer"} icon="☁" i={1} onClick={onMap} hint="Kaart">
       {w ? (
         <>
           <div className="cc-weather-now">
@@ -172,7 +116,7 @@ function WeatherWidget({ hud }: { hud: Hud | null }) {
   );
 }
 
-function SystemWidget({ hud, go }: { hud: Hud | null; go: (v: HudView) => void }) {
+export function SystemWidget({ hud, go }: { hud: Hud | null; go: (v: HudView) => void }) {
   const b = hud?.budget;
   const pct = b ? Math.min(100, (b.spent_eur / Math.max(b.monthly_eur, 0.01)) * 100) : 0;
   return (
@@ -191,7 +135,7 @@ function SystemWidget({ hud, go }: { hud: Hud | null; go: (v: HudView) => void }
   );
 }
 
-function PlanningWidget({ hud, now, go }: { hud: Hud | null; now: Date; go: (v: HudView) => void }) {
+export function PlanningWidget({ hud, now, go }: { hud: Hud | null; now: Date; go: (v: HudView) => void }) {
   return (
     <Widget title="Planning" icon="◷" i={3} onClick={() => go("planning")} hint="Openen">
       {hud?.upcoming.length ? (
@@ -211,7 +155,7 @@ function PlanningWidget({ hud, now, go }: { hud: Hud | null; now: Date; go: (v: 
   );
 }
 
-function AgentsWidget({ hud, go }: { hud: Hud | null; go: (v: HudView) => void }) {
+export function AgentsWidget({ hud, go }: { hud: Hud | null; go: (v: HudView) => void }) {
   return (
     <Widget title="Agents & taken" icon="◇" i={4} onClick={() => go("planning")} hint="Beheren">
       {hud?.tasks.length ? (
@@ -244,7 +188,7 @@ function AgentsWidget({ hud, go }: { hud: Hud | null; go: (v: HudView) => void }
   );
 }
 
-function UpdatesWidget({
+export function UpdatesWidget({
   hud,
   now,
   go,
@@ -278,63 +222,5 @@ function UpdatesWidget({
         <p className="cc-sub">Nog geen meldingen. Resultaten van herinneringen en taken verschijnen hier.</p>
       )}
     </Widget>
-  );
-}
-
-export function CommandCenter({
-  onClose,
-  onNavigate,
-  onOpenConversation,
-}: {
-  onClose: () => void;
-  onNavigate: (v: HudView) => void;
-  onOpenConversation: (id: string) => void;
-}) {
-  const hud = useHud();
-  const now = useNow();
-  const size = Math.round(Math.min(440, Math.max(220, Math.min(window.innerHeight * 0.5, window.innerWidth * 0.3))));
-  const go = (v: HudView) => {
-    onNavigate(v);
-    onClose();
-  };
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
-
-  return (
-    <div className="cc" role="dialog" aria-label="AURIX commandocentrum">
-      <div className="cc-top">
-        <div className="cc-title">AURIX <span>commandocentrum</span></div>
-        <div className="cc-status">
-          {VOICE_NL[hud?.voice.phase ?? "off"] ?? hud?.voice.phase} · {hud?.jobs_active ?? 0} actief gepland
-        </div>
-        <button className="cc-close" onClick={onClose} title="Terug (Esc)">✕</button>
-      </div>
-      <div className="cc-grid">
-        <div className="cc-col">
-          <ClockWidget now={now} hud={hud} />
-          <WeatherWidget hud={hud} />
-          <SystemWidget hud={hud} go={go} />
-        </div>
-        <div className="cc-center">
-          <div className="cc-rings" style={{ width: size * 1.18, height: size * 1.18 }} />
-          <button className="cc-core" onClick={() => go("conversation")} title="Terug naar het gesprek">
-            <Core size={size} label />
-          </button>
-          <div className="cc-actions">
-            <button onClick={() => go("conversation")}>◉ Gesprek</button>
-            <button onClick={() => go("planning")}>⏰ Herinnering</button>
-            <button onClick={() => go("memory")}>◈ Geheugen</button>
-          </div>
-        </div>
-        <div className="cc-col">
-          <PlanningWidget hud={hud} now={now} go={go} />
-          <AgentsWidget hud={hud} go={go} />
-          <UpdatesWidget hud={hud} now={now} go={go} openConversation={(id) => { onOpenConversation(id); onClose(); }} />
-        </div>
-      </div>
-    </div>
   );
 }

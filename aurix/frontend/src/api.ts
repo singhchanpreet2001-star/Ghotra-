@@ -174,6 +174,27 @@ export interface Weather {
   source: string;
 }
 
+export interface MapPlace {
+  id?: string;
+  name: string;
+  lat: number;
+  lon: number;
+  temperature: number | null;
+  wind_kmh?: number | null;
+  description?: string;
+  icon?: string;
+  min?: number | null;
+  max?: number | null;
+  rain_chance?: number | null;
+}
+
+export interface WeatherMap {
+  region: { id: string; name: string; lat: number; lon: number } | null;
+  places: MapPlace[];
+  error: string | null;
+  source: string;
+}
+
 export interface Hud {
   version: string;
   now: string;
@@ -389,6 +410,8 @@ export const api = {
   },
   backups: () => call<BackupList>("GET", "/api/backups"),
   hud: () => call<Hud>("GET", "/api/hud"),
+  weatherMap: (region?: string) =>
+    call<WeatherMap>("GET", `/api/weather/map${region ? `?region=${encodeURIComponent(region)}` : ""}`),
   jobs: (all = false) => call<Job[]>("GET", `/api/jobs${all ? "?all=true" : ""}`),
   createJob: (j: { kind: Job["kind"]; title?: string; text: string; start: string; repeat: Repeat; every?: number; language?: string }) =>
     call<Job>("POST", "/api/jobs", j),

@@ -59,6 +59,7 @@ class WeatherService:
         self.place, self.latitude, self.longitude, self.timezone = place, latitude, longitude, timezone
         self.enabled = enabled
         self._cache: tuple[float, dict[str, Any]] | None = None
+        self._map_cache: dict[tuple[tuple[float, float], ...], tuple[float, list[dict[str, Any]]]] = {}
         self.last_error: str | None = None
 
     async def current(self, client: httpx.AsyncClient | None = None) -> dict[str, Any] | None:
@@ -89,6 +90,67 @@ class WeatherService:
         self.last_error = None
         self._cache = (time.monotonic(), data)
         return data
+
+    async def places(
+        self, places: list[dict[str, Any]], client: httpx.AsyncClient | None = None
+    ) -> list[dict[str, Any]]:
+        """Weather now (and today's min/max) for several places in one request, for the weather map.
+
+        Returns one entry per place, in order; a place without data has temperature None."""
+        if not self.enabled or not places:
+            return []
+        key = tuple((p["lat"], p["lon"]) for p in places)
+        hit = self._map_cache.get(key)
+        if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
+            return hit[1]
+        params = {
+            "latitude": ",".join(str(p["lat"]) for p in places),
+            "longitude": ",".join(str(p["lon"]) for p in places),
+            "current": "temperature_2m,weather_code,wind_speed_10m",
+            "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "timezone": self.timezone,
+            "forecast_days": 1,
+        }
+        try:
+            if client is None:
+                async with httpx.AsyncClient(timeout=10) as c:
+                    r = await c.get(URL, params=params)
+            else:
+                r = await client.get(URL, params=params)
+            r.raise_for_status()
+            raw = r.json()
+            rows = raw if isinstance(raw, list) else [raw]
+            data = [parse_point(row, p) for row, p in zip(rows, places, strict=True)]
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            self.last_error = f"{type(e).__name__}: {e}"
+            return hit[1] if hit else []
+        if len(self._map_cache) > 32:
+            self._map_cache.clear()
+        self._map_cache[key] = (time.monotonic(), data)
+        return data
+
+
+def parse_point(raw: dict[str, Any], place: dict[str, Any]) -> dict[str, Any]:
+    cur = raw.get("current") or {}
+    daily = raw.get("daily") or {}
+    nl, _en, icon = describe_code(cur.get("weather_code"))
+
+    def first(name: str) -> Any:
+        v = daily.get(name) or [None]
+        return v[0]
+
+    return {
+        "name": place["name"],
+        "lat": place["lat"],
+        "lon": place["lon"],
+        "temperature": cur.get("temperature_2m"),
+        "wind_kmh": cur.get("wind_speed_10m"),
+        "description": nl,
+        "icon": icon,
+        "min": first("temperature_2m_min"),
+        "max": first("temperature_2m_max"),
+        "rain_chance": first("precipitation_probability_max"),
+    }
 
 
 def parse(raw: dict[str, Any], place: str) -> dict[str, Any]:

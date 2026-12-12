@@ -12,7 +12,6 @@ import {
 import { core, textVoice, trackLevel } from "../core";
 import { ApprovalCard } from "./ApprovalCard";
 import { Core, useCorePhase } from "./Core";
-import { HudLeft, HudRight } from "./Hud";
 
 const LANG: Record<string, string> = { nl: "Nederlands", en: "English", pa: "ਪੰਜਾਬੀ" };
 
@@ -110,10 +109,14 @@ async function playReply(r: TurnResult) {
   }
 }
 
-/** The core takes about a quarter of the window height: always in view, leaving room for the conversation. */
+/** On the home screen the core is large; with the chat open it moves up and gets smaller, but stays in view. */
 function useCoreSize(big: boolean): number {
   const calc = () =>
-    Math.round(big ? Math.min(380, Math.max(160, window.innerHeight * 0.42)) : Math.min(250, Math.max(120, window.innerHeight * 0.25)));
+    Math.round(
+      big
+        ? Math.min(430, Math.max(200, Math.min(window.innerHeight * 0.52, window.innerWidth * 0.3)))
+        : Math.min(190, Math.max(110, window.innerHeight * 0.2)),
+    );
   const [size, setSize] = useState(calc);
   useEffect(() => {
     const f = () => setSize(calc());
@@ -128,12 +131,10 @@ export function Conversation({
   onChange,
   voiceReady,
   openRequest,
-  onZoom,
 }: {
   onChange: () => void;
   voiceReady?: boolean;
   openRequest?: { id: string; n: number } | null;
-  onZoom?: () => void;
 }) {
   const [list, setList] = useState<ConversationSummary[]>([]);
   const [current, setCurrent] = useState<ConversationDetail | null>(null);
@@ -149,7 +150,9 @@ export function Conversation({
   const [speakReplies, setSpeakReplies] = useState(() => localStorage.getItem(SPEAK_KEY) === "1");
   const recorder = useRef<MediaRecorder | null>(null);
   const phase = useCorePhase();
-  const coreSize = useCoreSize(!current || current.messages.length === 0);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [showList, setShowList] = useState(false);
+  const coreSize = useCoreSize(!chatOpen || !current);
   const endRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -158,6 +161,8 @@ export function Conversation({
   const open = useCallback(async (id: string) => {
     setCurrent(await api.conversation(id));
     setLast(null);
+    setChatOpen(true);
+    setShowList(false);
   }, []);
 
   useEffect(() => {
@@ -210,6 +215,7 @@ export function Conversation({
     setError(null);
     setInfo(null);
     setInput("");
+    setChatOpen(true);
     if (textRef.current) textRef.current.style.height = "";
     setLive({ text: "", activity: [] });
     setCurrent((c) =>
@@ -317,31 +323,16 @@ export function Conversation({
   }
 
   return (
-    <div className="conversation">
-      <aside className="threads">
-        <button className="primary wide" onClick={() => { setCurrent(null); setLast(null); }}>
-          Nieuw gesprek
-        </button>
-        <ul>
-          {list.map((c) => (
-            <li key={c.id} className={current?.id === c.id ? "active" : ""} onClick={() => open(c.id)}>
-              <span className="thread-title">{c.title}</span>
-              <span className="thread-meta">
-                {c.state === "awaiting_approval" && <span className="dot warn" title="Waiting for approval" />}
-                {c.language ? LANG[c.language] : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </aside>
-
+    <div className={`conversation home-chat${chatOpen && current ? " open" : ""}`}>
       <section className="chat">
         <div className="stage">
-          <HudLeft />
-          <button className="core-zoom" onClick={onZoom} title="Inzoomen: AURIX-commandocentrum">
+          <button
+            className="core-zoom"
+            onClick={() => current && setChatOpen((o) => !o)}
+            title={current ? (chatOpen ? "Gesprek inklappen" : "Gesprek tonen") : "AURIX"}
+          >
             <Core size={coreSize} label />
           </button>
-          <HudRight />
           {phase === "speaking" && (
             <button
               className="stop-speaking"
@@ -355,17 +346,13 @@ export function Conversation({
             </button>
           )}
         </div>
+        {!(chatOpen && current) && (
+          <p className="home-hint">
+            {voiceReady ? "Zeg “AURIX” of typ hieronder" : "Typ hieronder"} · Nederlands, English, ਪੰਜਾਬੀ
+          </p>
+        )}
         <div className="messages">
           <div className="messages-spacer" />
-          {!current && (
-            <div className="empty">
-              <h2>AURIX</h2>
-              <p>
-                {voiceReady ? "Zeg “AURIX” of druk op 🎤 — of typ hieronder. " : "Typ hieronder. "}
-                Nederlands, English, ਪੰਜਾਬੀ. Belangrijke acties wachten altijd op jouw goedkeuring.
-              </p>
-            </div>
-          )}
           {current?.messages.map((m) => (
             <div key={m.id} className={`msg ${m.role}`}>
               {m.tools.length > 0 && (
@@ -426,6 +413,39 @@ export function Conversation({
         </div>
 
         <div className="composer">
+          <div className="chat-tools">
+            <button
+              className="chip"
+              onClick={() => { setCurrent(null); setLast(null); setChatOpen(false); setShowList(false); textRef.current?.focus(); }}
+              title="Nieuw gesprek"
+            >
+              ＋ Nieuw
+            </button>
+            <button className={`chip${showList ? " on" : ""}`} onClick={() => { refreshList(); setShowList((v) => !v); }}>
+              ☰ Gesprekken
+            </button>
+            {current && (
+              <button className="chip" onClick={() => setChatOpen((o) => !o)}>
+                {chatOpen ? "▾ Inklappen" : "▴ Gesprek tonen"}
+              </button>
+            )}
+            {showList && (
+              <div className="thread-pop">
+                <ul>
+                  {list.length === 0 && <li className="muted">Nog geen gesprekken.</li>}
+                  {list.map((c) => (
+                    <li key={c.id} className={current?.id === c.id ? "active" : ""} onClick={() => open(c.id)}>
+                      <span className="thread-title">{c.title}</span>
+                      <span className="thread-meta">
+                        {c.state === "awaiting_approval" && <span className="dot warn" title="Wacht op goedkeuring" />}
+                        {c.language ? LANG[c.language] : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
           {last?.route && (
             <div className="route">
               {last.route.tier} · {last.route.model} · {last.route.reason}
@@ -466,7 +486,8 @@ export function Conversation({
                   send();
                 }
               }}
-              placeholder="Vraag het AURIX…  (Enter = versturen, Shift+Enter = nieuwe regel)"
+              placeholder="Vraag het AURIX…"
+              title="Enter = versturen, Shift+Enter = nieuwe regel"
               rows={1}
               disabled={busy || current?.state === "awaiting_approval"}
             />

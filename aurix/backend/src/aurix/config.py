@@ -98,9 +98,9 @@ class Settings(BaseSettings):
     # Weather for the HUD around the AURIX core and the `weather` tool (Open-Meteo, no key; only these
     # coordinates are sent). Set your own town: name plus latitude/longitude.
     weather_enabled: bool = True
-    weather_place: str = "Brussel"
-    weather_latitude: float = 50.85
-    weather_longitude: float = 4.35
+    weather_place: str = "Gent"
+    weather_latitude: float = 51.05
+    weather_longitude: float = 3.72
 
     # Reminders and scheduled tasks (M4)
     scheduler_enabled: bool = True

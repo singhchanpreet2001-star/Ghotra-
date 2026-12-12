@@ -33,6 +33,8 @@ from aurix.llm.costs import spent_this_month_usd
 from aurix.memory.service import KINDS, to_dict
 from aurix.security import audit
 from aurix.security.auth import require_owner
+from aurix.world.places import REGIONS
+from aurix.world.places import region as region_by_id
 
 log = logging.getLogger("aurix.api")
 router = APIRouter()
@@ -703,6 +705,31 @@ async def hud(request: Request) -> dict[str, Any]:
         "voice": {"phase": lis.status.phase, "listening": lis.status.listening, "state": st.voice.state},
         "model_configured": st.provider.configured(),
     }
+
+
+@owner.get("/weather/map")
+async def weather_map(request: Request, region: str | None = None) -> dict[str, Any]:
+    """The console's weather map of Belgium: the large cities, or with ?region= the towns around one city."""
+    wsvc = getattr(request.app.state, "weather", None)
+    if region is None:
+        places: list[dict[str, Any]] = [
+            {"name": r["name"], "lat": r["lat"], "lon": r["lon"], "id": r["id"]} for r in REGIONS
+        ]
+        info = None
+    else:
+        r = region_by_id(region)
+        if r is None:
+            raise HTTPException(404, "unknown region")
+        places = [{"name": r["name"], "lat": r["lat"], "lon": r["lon"], "id": r["id"]}, *r["towns"]]
+        info = {"id": r["id"], "name": r["name"], "lat": r["lat"], "lon": r["lon"]}
+    data = await wsvc.places(places) if wsvc else []
+    for d, p in zip(data, places, strict=False):
+        if "id" in p:
+            d["id"] = p["id"]
+    if not data:
+        error = "off" if wsvc is None or not wsvc.enabled else (wsvc.last_error or "unavailable")
+        return {"region": info, "places": [], "error": error, "source": "Open-Meteo"}
+    return {"region": info, "places": data, "error": None, "source": "Open-Meteo"}
 
 
 # ------------------------------------------------------------------ backups

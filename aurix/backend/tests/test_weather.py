@@ -115,3 +115,61 @@ def test_hud(client: TestClient) -> None:
     assert h["weather"]["temperature"] == 5.0 and h["weather_error"] is None
     assert h["memory_items"] == 1 and h["jobs_active"] == 2
     assert client.get("/api/hud", headers={"Authorization": "Bearer wrong"}).status_code == 401
+
+
+def _point(t: float, code: int) -> dict[str, Any]:
+    return {
+        "current": {"temperature_2m": t, "weather_code": code, "wind_speed_10m": 10.0},
+        "daily": {"temperature_2m_max": [t + 2], "temperature_2m_min": [t - 3], "precipitation_probability_max": [40]},
+    }
+
+
+def test_many_places_in_one_request() -> None:
+    calls: list[httpx.Request] = []
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        calls.append(req)
+        n = len(req.url.params["latitude"].split(","))
+        return httpx.Response(200, json=[_point(5.0 + i, 3) for i in range(n)])
+
+    svc = WeatherService("Gent", 51.05, 3.72, "Europe/Brussels")
+    places = [{"name": "Gent", "lat": 51.054, "lon": 3.717}, {"name": "Zelzate", "lat": 51.2, "lon": 3.809}]
+
+    async def go() -> tuple[Any, Any]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as c:
+            return await svc.places(places, c), await svc.places(places, c)
+
+    first, second = asyncio.run(go())
+    assert len(calls) == 1 and calls[0].url.params["longitude"] == "3.717,3.809"
+    assert [p["name"] for p in first] == ["Gent", "Zelzate"] and first[1]["temperature"] == 6.0
+    assert first[1]["max"] == 8.0 and first[1]["description"] == "bewolkt" and second is first
+
+
+def test_places_cover_belgium() -> None:
+    from aurix.world.places import REGIONS
+
+    assert {r["name"] for r in REGIONS} >= {"Gent", "Antwerpen", "Brussel", "Luik", "Brugge"}
+    gent = next(r for r in REGIONS if r["id"] == "gent")
+    assert "Zelzate" in {t["name"] for t in gent["towns"]}
+    for r in REGIONS:  # every place lies in or right at Belgium
+        for p in [r, *r["towns"]]:
+            assert 49.4 < p["lat"] < 51.6 and 2.5 < p["lon"] < 6.5, p["name"]
+
+
+class FakeMapWeather:
+    enabled = True
+    last_error = None
+
+    async def places(self, places: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{"name": p["name"], "lat": p["lat"], "lon": p["lon"], "temperature": 4.0} for p in places]
+
+
+def test_weather_map_api(client: TestClient) -> None:
+    assert client.get("/api/weather/map").json()["error"] == "off"
+    client.app.state.weather = FakeMapWeather()  # type: ignore[attr-defined]
+    m = client.get("/api/weather/map").json()
+    assert m["region"] is None and len(m["places"]) == 8 and m["places"][0]["id"] == "brugge"
+    g = client.get("/api/weather/map?region=gent").json()
+    assert g["region"]["name"] == "Gent" and g["places"][0]["id"] == "gent"
+    assert "Zelzate" in [p["name"] for p in g["places"]]
+    assert client.get("/api/weather/map?region=atlantis").status_code == 404

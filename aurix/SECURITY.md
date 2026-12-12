@@ -61,8 +61,9 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 
 ## Weather and the HUD (0.8.0)
 
-* The weather comes from Open-Meteo (api.open-meteo.com) over HTTPS. Only the configured coordinates and time zone are sent: no name, token, account or conversation content. The answer is parsed as numbers and fixed codes; no text from it reaches the model as instructions. Switch it off with `AURIX_WEATHER_ENABLED=false`.
-* `GET /api/hud` needs the owner token, like every other API call.
+* The weather comes from Open-Meteo (api.open-meteo.com) over HTTPS. Only the configured coordinates (and, for the weather map, the fixed coordinates of Belgian cities and towns that ship with AURIX) and the time zone are sent: no name, token, account or conversation content. The answer is parsed as numbers and fixed codes; no text from it reaches the model as instructions. Switch it off with `AURIX_WEATHER_ENABLED=false`.
+* The map's borders are bundled with the console (no map tiles or third-party scripts are loaded).
+* `GET /api/hud` and `GET /api/weather/map` need the owner token, like every other API call.
 
 ## Known limitations (M1)
 

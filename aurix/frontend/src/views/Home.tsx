@@ -1,0 +1,137 @@
+/** The AURIX home screen: the living core in the middle with the chat bar under it, widgets around it,
+ * and every other page (planning, approvals, memory, audit, system, weather map) as a pop-up. */
+import { useEffect, useState, type ReactNode } from "react";
+import type { SystemStatus } from "../api";
+import { refreshHud, useHud, useNow } from "../hud";
+import { Conversation } from "./Conversation";
+import { Core } from "./Core";
+import {
+  AgentsWidget,
+  ClockWidget,
+  PlanningWidget,
+  SystemWidget,
+  UpdatesWidget,
+  VOICE_NL,
+  WeatherWidget,
+  type HudView,
+} from "./Hud";
+import { Approvals, Audit, Memory, System } from "./Panels";
+import { Planning } from "./Planning";
+import { WeatherMap } from "./WeatherMap";
+
+type Popup = HudView | "weather" | null;
+
+const TITLES: Record<HudView, string> = {
+  planning: "Planning",
+  approvals: "Goedkeuringen",
+  memory: "Geheugen",
+  audit: "Audit",
+  system: "Systeem",
+};
+
+const NAV: { id: HudView; label: string; icon: string }[] = [
+  { id: "planning", label: "Planning", icon: "◷" },
+  { id: "approvals", label: "Goedkeuringen", icon: "◆" },
+  { id: "memory", label: "Geheugen", icon: "◈" },
+  { id: "audit", label: "Audit", icon: "▤" },
+  { id: "system", label: "Systeem", icon: "◎" },
+];
+
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  return (
+    <div className="modal" role="dialog" aria-label={title} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal-panel">
+        <header className="modal-head">
+          <Core size={34} />
+          <span className="modal-title">{title}</span>
+          <button className="cc-close" onClick={onClose} title="Sluiten (Esc)">✕</button>
+        </header>
+        <div className="modal-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function Home({
+  status,
+  onRefresh,
+  onLock,
+}: {
+  status: SystemStatus | null;
+  onRefresh: () => void;
+  onLock: () => void;
+}) {
+  const hud = useHud();
+  const now = useNow();
+  const [popup, setPopup] = useState<Popup>(null);
+  const [openConv, setOpenConv] = useState<{ id: string; n: number } | null>(null);
+  const refresh = () => {
+    onRefresh();
+    refreshHud();
+  };
+  const openConversation = (id: string) => {
+    setOpenConv((o) => ({ id, n: (o?.n ?? 0) + 1 }));
+    setPopup(null);
+  };
+  const close = () => {
+    setPopup(null);
+    refresh();
+  };
+  const voiceReady = status?.voice?.state === "ready";
+
+  return (
+    <div className="home">
+      <header className="home-top">
+        <div className="home-brand">AURIX</div>
+        <nav className="home-nav">
+          {NAV.map((n) => (
+            <button key={n.id} className={popup === n.id ? "on" : ""} onClick={() => setPopup(n.id)}>
+              <span className="icon">{n.icon}</span>
+              {n.label}
+              {n.id === "approvals" && !!status?.approvals_pending && <span className="badge">{status.approvals_pending}</span>}
+              {n.id === "planning" && !!status?.notifications_unread && <span className="badge info">{status.notifications_unread}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="home-status">
+          <span className={`dot ${status?.llm.configured ? "on" : "off"}`} title="AI-model" />
+          <span className={`dot ${status?.audit.ok ? "on" : "bad"}`} title={status?.audit.ok ? "Audit intact" : "Audit beschadigd"} />
+          <span>{VOICE_NL[hud?.voice.phase ?? "off"] ?? hud?.voice.phase}</span>
+          <button className="link" onClick={onLock} title="Vergrendelen">🔒</button>
+        </div>
+      </header>
+
+      <div className="home-grid">
+        <div className="cc-col">
+          <ClockWidget now={now} hud={hud} />
+          <WeatherWidget hud={hud} onMap={() => setPopup("weather")} />
+          <SystemWidget hud={hud} go={setPopup} />
+        </div>
+        <div className="home-center">
+          <Conversation onChange={refresh} voiceReady={voiceReady} openRequest={openConv} />
+        </div>
+        <div className="cc-col">
+          <PlanningWidget hud={hud} now={now} go={setPopup} />
+          <AgentsWidget hud={hud} go={setPopup} />
+          <UpdatesWidget hud={hud} now={now} go={setPopup} openConversation={openConversation} />
+        </div>
+      </div>
+
+      {popup === "weather" && <WeatherMap home={hud?.weather?.place} onClose={() => setPopup(null)} />}
+      {popup && popup !== "weather" && (
+        <Modal title={TITLES[popup]} onClose={close}>
+          {popup === "planning" && <Planning onChange={refresh} onOpenConversation={openConversation} />}
+          {popup === "approvals" && <Approvals onChange={refresh} />}
+          {popup === "memory" && <Memory />}
+          {popup === "audit" && <Audit />}
+          {popup === "system" && <System status={status} />}
+        </Modal>
+      )}
+    </div>
+  );
+}
