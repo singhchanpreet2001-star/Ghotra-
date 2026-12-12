@@ -30,6 +30,6 @@ export default async function handler(req, res) {
       if (await r('SET', 'widget:controle', '1', 'NX', 'EX', '600')) waitUntil(controleer(200000).catch(() => {}));
     }
   } catch (e) {
-    res.status(500).json({ fout: e.message });
+    if (!res.headersSent) res.status(500).json({ fout: e.message });
   }
 }
