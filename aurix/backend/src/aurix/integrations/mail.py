@@ -39,6 +39,7 @@ class MailSummary:
     date: str
     unread: bool
     snippet: str = ""
+    account: str = ""
 
 
 @dataclass

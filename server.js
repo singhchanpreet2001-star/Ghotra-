@@ -601,7 +601,7 @@ on("POST", "/api/driver/ziek", async (req, res, u) => {
 });
 
 // --- AURIX (persoonlijke assistent van de eigenaar): alleen-lezen, alleen totalen ---
-// Werkt enkel als AURIX_READ_KEY is ingesteld (Railway → Variables). Geen namen, adressen, chauffeurs of documenten:
+// Werkt enkel als AURIX_READ_KEY is ingesteld (Vercel: Settings → Environment Variables). Geen namen, adressen, chauffeurs of documenten:
 // alleen aantallen en bedragen, zodat AURIX je cijfers kent zonder persoonsgegevens.
 const aurixKeyOk = req => {
   const key = process.env.AURIX_READ_KEY || "";

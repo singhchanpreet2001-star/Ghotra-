@@ -51,9 +51,11 @@ class TmsClient:
             if own:
                 await client.aclose()
         if r.status_code == 401:
-            raise TmsError("the TMS refused the key: AURIX_TMS_KEY (AURIX) and AURIX_READ_KEY (Railway) must be equal")
+            raise TmsError(
+                "the TMS refused the key: AURIX_TMS_KEY (AURIX) and AURIX_READ_KEY (TMS hosting) must be equal"
+            )
         if r.status_code == 404:
-            raise TmsError("the TMS has no AURIX connection yet: update the TMS on Railway")
+            raise TmsError("the TMS has no AURIX connection yet: update the TMS (merge to main and redeploy)")
         if r.status_code == 429:
             raise TmsError("the TMS blocked AURIX for 15 minutes after too many wrong keys")
         if r.status_code != 200:
@@ -99,7 +101,7 @@ def _cli() -> int:
         else:
             print("Zet dit in .env:  AURIX_TMS_KEY=" + key)
         print()
-        print("Zet exact dezelfde sleutel in Railway bij je TMS: Variables -> New Variable")
+        print("Zet exact dezelfde sleutel bij je TMS in Vercel: project -> Settings -> Environment Variables")
         print("    naam:   AURIX_READ_KEY")
         print("    waarde: (de sleutel hieronder)")
         print()

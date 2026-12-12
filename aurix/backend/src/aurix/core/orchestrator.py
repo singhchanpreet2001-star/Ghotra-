@@ -164,6 +164,30 @@ def approval_to_dict(a: ApprovalRequest) -> dict[str, Any]:
     }
 
 
+def api_messages(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Make a stored transcript valid for the Messages API.
+
+    A turn-context ("system") message is only allowed right before an assistant message or at the end. When a
+    turn broke off before AURIX answered, its context stays behind followed by the next user message; such
+    orphans are dropped (their context is stale anyway), and user messages that then touch are merged.
+    """
+    out: list[dict[str, Any]] = []
+    for i, m in enumerate(rows):
+        if m["role"] == "system":
+            nxt = rows[i + 1]["role"] if i + 1 < len(rows) else None
+            if nxt not in (None, "assistant"):
+                continue
+        if out and m["role"] == "user" and out[-1]["role"] == "user":
+            out[-1] = {"role": "user", "content": [*_blocks(out[-1]["content"]), *_blocks(m["content"])]}
+            continue
+        out.append(m)
+    return out
+
+
+def _blocks(content: Any) -> list[Any]:
+    return [{"type": "text", "text": content}] if isinstance(content, str) else list(content)
+
+
 class Orchestrator:
     def __init__(
         self,
@@ -605,7 +629,7 @@ class Orchestrator:
             .scalars()
             .all()
         )
-        return [{"role": m.role, "content": m.content} for m in rows]
+        return api_messages([{"role": m.role, "content": m.content} for m in rows])
 
     async def _append(
         self, s: AsyncSession, conv: Conversation, role: str, content: list[Any], model: str | None = None

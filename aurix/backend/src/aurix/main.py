@@ -32,7 +32,9 @@ from aurix.core.orchestrator import Orchestrator
 from aurix.db import Database
 from aurix.integrations.mail import MailClient
 from aurix.integrations.mail_tools import mail_tools
+from aurix.integrations.mailhub import MailHub
 from aurix.integrations.mcp_client import MCPManager
+from aurix.integrations.outlook import OutlookClient
 from aurix.integrations.tms import TmsClient, tms_tool
 from aurix.llm.anthropic_provider import AnthropicProvider
 from aurix.llm.base import LLMProvider
@@ -222,11 +224,37 @@ def create_app(
         app.state.orchestrator = Orchestrator(db, prov, app.state.tools, settings, emb)
         app.state.business = BusinessService(db)
         app.state.orchestrator.services["business"] = app.state.business
-        app.state.mail = MailClient(
-            settings.mail_user,
-            settings.mail_password.get_secret_value() if settings.mail_password else "",
-            settings.mail_imap_host,
-            settings.mail_imap_port,
+
+        def _secret(v) -> str:
+            return v.get_secret_value() if v else ""
+
+        app.state.mail = MailHub(
+            [
+                (
+                    "1",
+                    MailClient(
+                        settings.mail_user,
+                        _secret(settings.mail_password),
+                        settings.mail_imap_host,
+                        settings.mail_imap_port,
+                    ),
+                ),
+                (
+                    "2",
+                    MailClient(
+                        settings.mail_user_2,
+                        _secret(settings.mail_password_2),
+                        settings.mail_imap_host_2,
+                        settings.mail_imap_port,
+                    ),
+                ),
+                (
+                    "o",
+                    OutlookClient(settings.outlook_client_id, settings.outlook_token_file)
+                    if settings.outlook_client_id
+                    else None,
+                ),
+            ]
         )
         app.state.tms = TmsClient(settings.tms_url, settings.tms_key.get_secret_value() if settings.tms_key else "")
         app.state.orchestrator.services["mail"] = app.state.mail

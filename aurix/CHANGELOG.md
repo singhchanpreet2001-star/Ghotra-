@@ -2,6 +2,18 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.16.0] – 2026-12-12 — Several mailboxes and Outlook
+
+### Added
+- **More than one mailbox**: a second Gmail/IMAP address (`AURIX_MAIL_USER_2`) and **Outlook / Microsoft 365** through Microsoft Graph, all read together. Mail ids carry their mailbox ("1:57", "o:…"); a reply draft is always made in the mailbox the mail came from; `account` / `from_account` choose one.
+- Outlook sign-in with a code (`python -m aurix.integrations.outlook login | test | logout`); AURIX asks only Mail.ReadWrite, User.Read and offline_access — **never Mail.Send** — so even the token cannot send. The refresh token stays in `./data/outlook_token.json` on the laptop.
+
+### Fixed
+- "Request rejected by the API: role 'system' must precede an 'assistant' message": after a turn broke off before AURIX answered, every next question in that conversation failed. The transcript sent to the model now drops the stale context of such a turn and merges the user messages that then touch.
+
+### Changed
+- TMS guide: the TMS is hosted on Vercel (key under Settings → Environment Variables, then redeploy).
+
 ## [0.15.0] – 2026-12-12 — Mail and TMS figures (M6 part 2)
 
 ### Added

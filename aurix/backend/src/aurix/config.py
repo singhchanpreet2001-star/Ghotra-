@@ -85,6 +85,13 @@ class Settings(BaseSettings):
     mail_password: SecretStr | None = None
     mail_imap_host: str = "imap.gmail.com"
     mail_imap_port: int = 993
+    # a second mailbox (0.16.0), e.g. the other Gmail address
+    mail_user_2: str = ""
+    mail_password_2: SecretStr | None = None
+    mail_imap_host_2: str = "imap.gmail.com"
+    # Outlook / Microsoft 365 via Microsoft Graph (0.16.0): the app's Application (client) ID, not a secret
+    outlook_client_id: str = ""
+    outlook_token_file: Path = Path("./data/outlook_token.json")
     # Web Push (M5): notifications on the phone. The VAPID key is made on first start and kept here.
     push_enabled: bool = True
     push_key_file: Path = Path("./data/vapid_private.pem")

@@ -22,10 +22,10 @@ class FakeMail:
     def __init__(self) -> None:
         self.drafts: list[dict[str, Any]] = []
 
-    async def inbox(self, limit=15, unread_only=False, days=7):
+    async def inbox(self, limit=15, unread_only=False, days=7, account=None):
         return [MailSummary("7", "Jan <jan@klant.example>", "Prijsvraag", "2026-12-12 09:00", True, "2 paletten")]
 
-    async def search(self, query, limit=15):
+    async def search(self, query, limit=15, account=None):
         return await self.inbox()
 
     async def read(self, uid):
@@ -41,7 +41,7 @@ class FakeMail:
             ["cmr.pdf"],
         )
 
-    async def draft(self, to, subject, body, cc=None, reply_uid=""):
+    async def draft(self, to, subject, body, cc=None, reply_uid="", account=None):
         self.drafts.append({"to": to, "subject": subject, "body": body, "reply": reply_uid})
         return {"folder": "[Gmail]/Drafts", "to": to or ["jan@klant.example"], "subject": subject or "Re: Prijsvraag"}
 
@@ -137,3 +137,84 @@ async def test_real_imap_server() -> None:
     assert await mc.unseen() == before  # reading does not mark as read
     r = await mc.draft([], "", "test", reply_uid=items[0].uid)
     assert r["folder"] == "Concepten" and r["subject"].startswith("Re:")
+
+
+async def test_mailhub_combines_gmail_and_outlook(tmp_path) -> None:
+    """Two mailboxes in one list, ids that carry their mailbox, a reply drafted in the mailbox it came from."""
+    import json as _json
+
+    from aurix.integrations.mailhub import MailHub
+    from aurix.integrations.outlook import OutlookClient
+
+    calls: list[tuple[str, str]] = []
+
+    def graph(request: httpx.Request) -> httpx.Response:
+        calls.append((request.method, request.url.path))
+        if request.url.path.endswith("/token"):
+            assert b"Mail.Send" not in request.content and b"Mail.ReadWrite" in request.content
+            return httpx.Response(200, json={"access_token": "at", "refresh_token": "rt2", "expires_in": 3600})
+        assert request.headers["authorization"] == "Bearer at"
+        p = request.url.path
+        if p.endswith("/mailFolders/inbox/messages"):
+            assert "isRead eq false" in request.url.params["$filter"]
+            return httpx.Response(
+                200,
+                json={
+                    "value": [
+                        {
+                            "id": "AAMk1",
+                            "subject": "Offerte",
+                            "isRead": False,
+                            "receivedDateTime": "2026-12-12T10:00:00Z",
+                            "bodyPreview": "graag een prijs",
+                            "from": {"emailAddress": {"name": "Piet", "address": "piet@x.example"}},
+                        }
+                    ]
+                },
+            )
+        if p.endswith("/messages/AAMk1"):
+            return httpx.Response(
+                200,
+                json={
+                    "subject": "Offerte",
+                    "body": {"contentType": "text", "content": "Hoi"},
+                    "from": {"emailAddress": {"address": "piet@x.example"}},
+                    "internetMessageId": "<m1>",
+                    "hasAttachments": True,
+                },
+            )
+        if p.endswith("/attachments"):
+            return httpx.Response(200, json={"value": [{"name": "plan.pdf"}]})
+        if p.endswith("/createReply"):
+            assert _json.loads(request.content)["comment"] == "Prijs: [invullen]"
+            return httpx.Response(
+                201,
+                json={
+                    "id": "D1",
+                    "subject": "RE: Offerte",
+                    "toRecipients": [{"emailAddress": {"address": "piet@x.example"}}],
+                },
+            )
+        return httpx.Response(404)
+
+    tok = tmp_path / "outlook.json"
+    tok.write_text(_json.dumps({"refresh_token": "rt1", "user": "chef@outlook.example"}))
+    outlook = OutlookClient("client-id", tok, transport=httpx.MockTransport(graph))
+    gmail = FakeMail()
+    hub = MailHub([("1", gmail), ("2", None), ("o", outlook)])
+    assert hub.addresses() == ["owner@example.org", "chef@outlook.example"]
+
+    items = await hub.inbox(unread_only=True)
+    assert {m.uid for m in items} == {"1:7", "o:AAMk1"}
+    assert {m.account for m in items} == {"owner@example.org", "chef@outlook.example"}
+    only = await hub.inbox(account="chef@outlook.example", unread_only=True)
+    assert [m.uid for m in only] == ["o:AAMk1"]
+
+    full = await hub.read("o:AAMk1")
+    assert full.uid == "o:AAMk1" and full.attachments == ["plan.pdf"] and full.text == "Hoi"
+    r = await hub.draft([], "", "Prijs: [invullen]", reply_uid="o:AAMk1")
+    assert r["account"] == "chef@outlook.example" and r["subject"] == "RE: Offerte" and gmail.drafts == []
+    assert _json.loads(tok.read_text())["refresh_token"] == "rt2"  # rotated token kept
+    assert not any(path.endswith("/send") for _, path in calls)
+    with pytest.raises(Exception, match="mailbox"):
+        await hub.read("9:1")

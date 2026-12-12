@@ -149,7 +149,7 @@ def test_cancel_paused_turn(client: TestClient, provider: ScriptedProvider) -> N
     r2 = client.post("/api/chat", json={"message": "never mind", "conversation_id": r["conversation_id"]}).json()
     assert r2["reply"] == "Okay."
     roles = [m["role"] for m in provider.requests[-1].messages]
-    assert roles == ["user", "system", "assistant", "user", "user", "system"]
+    assert roles == ["user", "system", "assistant", "user", "system"]  # tool result + new message merged
 
 
 def test_budget_guard_blocks_requests(client: TestClient, provider: ScriptedProvider) -> None:

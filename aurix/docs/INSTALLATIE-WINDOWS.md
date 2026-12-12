@@ -220,22 +220,50 @@ AURIX leest je mail en zet antwoorden klaar als **concept** in je Gmail. Hij kan
    Je ziet "Gelukt: AURIX kan je mailbox lezen (… ongelezen)".
 6. Herstart `aurix-server`. In **Mijn bedrijf** staat nu **📬 Mail doornemen**: **Nu doornemen** of **Elke werkdag automatisch** (8 uur). Je kan ook gewoon vragen: "AURIX, heb ik vandaag belangrijke mails?" of "Schrijf een antwoord aan Jan over de prijsvraag".
 
+**Tweede Gmail-adres:** maak ook daar een app-wachtwoord (stap 1-3, ingelogd met dat adres) en zet in `.env`:
+```
+AURIX_MAIL_USER_2=tweede@adres.be
+AURIX_MAIL_PASSWORD_2=de16letters
+```
+AURIX leest dan beide inboxen samen en zet een antwoord altijd in de mailbox waar de mail binnenkwam.
+
 Wil je AURIX later loskoppelen: verwijder het app-wachtwoord op myaccount.google.com. Dan kan hij meteen niet meer in je mailbox.
+
+## Outlook koppelen
+
+Microsoft laat geen app-wachtwoorden meer toe voor Outlook. Je maakt daarom één keer een "app-registratie" (gratis) en logt dan in met een code. AURIX vraagt alleen **mail lezen en concepten schrijven**, nooit verzenden.
+
+1. Ga naar **portal.azure.com** en log in met je Outlook-adres (bij een gewoon outlook.com/hotmail-adres maak je zo gratis een Azure-account aan; je hoeft niets te betalen).
+2. Zoek **App-registraties** → **Nieuwe registratie**.
+   - Naam: `AURIX`
+   - Ondersteunde accounttypen: **Accounts in elke organisatiemap en persoonlijke Microsoft-accounts**
+   - Klik **Registreren**.
+3. Kopieer **Toepassings-id (client)** (een lange code met streepjes; dat is geen geheim).
+4. Links **Verificatie** → onderaan **Openbare clientstromen toestaan** op **Ja** → **Opslaan**.
+5. Links **API-machtigingen** → **Een machtiging toevoegen** → **Microsoft Graph** → **Gedelegeerde machtigingen** → vink **Mail.ReadWrite**, **User.Read** en **offline_access** aan → **Toevoegen**. (Voeg **niet** Mail.Send toe.)
+   - Heb je MailWacht al aan Outlook gekoppeld, dan heb je al zo'n registratie; je mag die gebruiken als je stap 4 en 5 daar ook doet.
+6. Zet in `.env`: `AURIX_OUTLOOK_CLIENT_ID=de-code-uit-stap-3`
+7. In PowerShell (in `aurix\backend`):
+   ```
+   .\.venv\Scripts\python.exe -m aurix.integrations.outlook login
+   ```
+   Je krijgt een adres en een code. Open het adres, typ de code, log in met je Outlook-adres, klik **Accepteren**. In PowerShell verschijnt "Gelukt".
+8. Herstart `aurix-server`. Loskoppelen: `...outlook logout`.
 
 ## TMS koppelen (alleen cijfers)
 
 AURIX krijgt uit je TMS alleen **totalen**: aantal ritten en hun waarde (vandaag, deze week, deze maand, vorige maand, dit jaar), omzet, open en te late facturen, aantal klanten, chauffeurs en voertuigen, en hoeveel vragen Atlas open heeft. **Geen** namen, adressen, chauffeursgegevens of documenten.
 
-1. **De TMS-update online zetten.** De nieuwe code staat op GitHub (branch `claude/aurix-architecture-plan-beewfb`). Railway bouwt je TMS van een vaste branch (meestal `main`). De update moet dus eerst naar die branch. Dat kan ik voor je klaarzetten als pull request; jij klikt dan op GitHub op **Merge**. Railway zet de nieuwe versie daarna zelf online.
+1. **De TMS-update online zetten.** De nieuwe code staat op GitHub (branch `claude/aurix-architecture-plan-beewfb`). Je TMS staat op Vercel (bij je andere account) en wordt gebouwd van GitHub, normaal de branch `main`. Controleer dat in Vercel: je TMS-project → **Settings** → **Git**. De update moet naar die branch: ik zet een pull request klaar, jij klikt op GitHub op **Merge**, en Vercel zet de nieuwe versie zelf online.
 2. **Een sleutel maken** (PowerShell, in `aurix\backend`):
    ```
    .\.venv\Scripts\python.exe -m aurix.integrations.tms new-key --save
    ```
    De sleutel staat nu in `.env` als `AURIX_TMS_KEY` en wordt ook getoond.
-3. **Dezelfde sleutel in Railway zetten:** railway.app → je TMS-project → je service → **Variables** → **New Variable**. Naam `AURIX_READ_KEY`, waarde = de sleutel uit stap 2 → **Add**. Railway herstart het TMS.
-4. **Het adres van je TMS in `.env` zetten:** het adres waarmee je het TMS opent (Railway → **Settings** → **Domains**), bijvoorbeeld:
+3. **Dezelfde sleutel in Vercel zetten:** vercel.com (log in met het account van je TMS) → je TMS-project → **Settings** → **Environment Variables** → Key `AURIX_READ_KEY`, Value = de sleutel uit stap 2, omgeving **Production** → **Save**. Daarna **Deployments** → bij de bovenste **⋯** → **Redeploy**, zodat de sleutel actief wordt.
+4. **Het adres van je TMS in `.env` zetten:** het adres waarmee je het TMS opent, bijvoorbeeld:
    ```
-   AURIX_TMS_URL=https://jouw-tms.up.railway.app
+   AURIX_TMS_URL=https://jouw-tms.vercel.app
    ```
 5. Test:
    ```
@@ -244,7 +272,7 @@ AURIX krijgt uit je TMS alleen **totalen**: aantal ritten en hun waarde (vandaag
    Je ziet "Gelukt. Ritten deze maand: …". Herstart `aurix-server`.
 6. Vraag bijvoorbeeld: "AURIX, hoe gaat het deze maand met de zaak?" De briefing en de Kansenzoeker gebruiken de cijfers ook.
 
-Na 10 foute sleutels blokkeert het TMS 15 minuten. Om AURIX los te koppelen: verwijder `AURIX_READ_KEY` in Railway.
+Na 10 foute sleutels blokkeert het TMS 15 minuten. Om AURIX los te koppelen: verwijder `AURIX_READ_KEY` in Vercel en redeploy.
 
 ## Agents en bewaakte pagina's
 
