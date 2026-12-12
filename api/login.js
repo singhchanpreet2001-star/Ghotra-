@@ -7,7 +7,7 @@ export default async function handler(req, res) {
       ingelogd: ok,
       ingesteld: !!env('APP_WACHTWOORD'),
       accounts: ok ? accounts().map((a) => a.user) : [],
-      model: ok ? env('MODEL', 'claude-sonnet-5-5') : '',
+      model: ok ? env('MODEL', env('ANTHROPIC_API_KEY') ? 'claude-sonnet-5-5' : 'anthropic/claude-sonnet-5.5 (via Vercel)') : '',
     });
   }
   if (req.method === 'POST') {

@@ -1,6 +1,7 @@
-import { bewaak, controleer, env } from '../lib/core.js';
+import { bewaak, controleer, env, zetToken } from '../lib/core.js';
 
 export default async function handler(req, res) {
+  zetToken(req);
   // Dagelijkse automatische controle door Vercel Cron
   if (req.method === 'GET') {
     const geheim = env('CRON_SECRET');

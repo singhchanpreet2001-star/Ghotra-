@@ -1,6 +1,7 @@
-import { bewaak, laadMail, bewaar, vraag, concept, heranalyse } from '../lib/core.js';
+import { bewaak, laadMail, bewaar, vraag, concept, heranalyse, zetToken } from '../lib/core.js';
 
 export default async function handler(req, res) {
+  zetToken(req);
   if (req.method !== 'POST') return res.status(405).end();
   if (!bewaak(req, res, { post: true })) return;
   const { type, id } = req.body || {};
