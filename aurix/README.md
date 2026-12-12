@@ -6,7 +6,7 @@ This directory is self-contained. The rest of the repository (Ghotra Transport T
 
 ![The AURIX home screen: the core in the middle, panels around it, chat bar below](docs/screenshots/home-0.8.png)
 
-## What works today (v0.11.0, milestones M1–M4, M5 part 1)
+## What works today (v0.12.0, milestones M1–M4, M5 parts 1–2)
 
 | Capability | State |
 |---|---|
@@ -37,6 +37,7 @@ This directory is self-contained. The rest of the repository (Ghotra Transport T
 | Conversation summaries saved in memory automatically | built (0.10.0) |
 | Encrypted off-site backups (OneDrive/Google Drive folder) with an automatic test restore; health panel | built (0.11.0) |
 | Remote access from the phone via Tailscale (documented) | documented (0.11.0) |
+| Phone app (PWA) with push notifications; sign-in per device; passkeys, also as second factor for Level 3 | built (0.12.0) |
 | Punjabi speech output, finance, smart home, code sandbox | **not built yet** — see [ROADMAP.md](ROADMAP.md) |
 
 ## Quick start (development, no Docker)

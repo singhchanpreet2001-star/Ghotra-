@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Core } from "./Core";
 import { api, type Approval, type AuditEvent, type BackupList, type HealthDetails, type VoiceStatus, type ChainStatus, type MemoryItem, type SystemStatus, type ToolInfo } from "../api";
 import { ApprovalCard } from "./ApprovalCard";
+import { Devices } from "./Devices";
 
 const fmt = (s: string | null) => (s ? new Date(s.endsWith("Z") || s.includes("+") ? s : s + "Z").toLocaleString() : "");
 
@@ -181,6 +182,7 @@ export function System({ status }: { status: SystemStatus | null }) {
         </div>
       </div>
       <Health />
+      <Devices />
       <Voice />
       <Backups />
       <h2>Hulpmiddelen van AURIX</h2>

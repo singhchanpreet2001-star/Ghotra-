@@ -77,6 +77,13 @@ class Settings(BaseSettings):
     offsite_dir: Path | None = None
     offsite_keep: int = 14
     backup_key: SecretStr | None = None
+    # Web Push (M5): notifications on the phone. The VAPID key is made on first start and kept here.
+    push_enabled: bool = True
+    push_key_file: Path = Path("./data/vapid_private.pem")
+    # Contact sent to the push services in the signed header; no personal data needed.
+    push_contact: str = "mailto:aurix@example.com"
+    # Passkeys as second factor for Level-3 approvals, when a passkey exists for the address in use.
+    l3_requires_passkey: bool = True
 
     # Voice (M3). Needs: pip install -e ".[voice]". All speech processing runs locally; audio is never stored.
     voice_enabled: bool = True

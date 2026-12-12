@@ -4,26 +4,63 @@ import { core, pollCore } from "./core";
 import { Core } from "./views/Core";
 import { watchNotifications } from "./notify";
 import { Home } from "./views/Home";
+import { deviceName, passkeyProof, passkeysSupported } from "./device";
 import { refreshHud } from "./hud";
 
 function Login({ onLogin, error }: { onLogin: () => void; error: string | null }) {
   const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [passkey, setPasskey] = useState(false);
+  useEffect(() => {
+    if (passkeysSupported()) api.passkeyAvailable().then((r) => setPasskey(r.available)).catch(() => {});
+  }, []);
+
+  async function withToken(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await api.login(token.trim(), deviceName());
+      auth.set(r.session_token); // this device's own session; the owner token itself is not stored
+      onLogin();
+    } catch (err) {
+      setMsg((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function withPasskey() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const proof = await passkeyProof(await api.passkeyLoginOptions());
+      const r = await api.passkeyLogin(proof, deviceName());
+      auth.set(r.session_token);
+      onLogin();
+    } catch (err) {
+      setMsg((err as Error).name === "NotAllowedError" ? "Geannuleerd." : (err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="login">
       <Core size={220} />
       <h1>AURIX</h1>
-      <p className="muted">Geef je eigenaarstoken in.</p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          auth.set(token.trim());
-          onLogin();
-        }}
-      >
-        <input type="password" autoFocus value={token} onChange={(e) => setToken(e.target.value)} placeholder="Eigenaarstoken" />
-        <button className="primary" disabled={!token.trim()}>Ontgrendelen</button>
+      {passkey && (
+        <button className="primary passkey-btn" disabled={busy} onClick={withPasskey}>
+          ◉ Ontgrendelen met passkey
+        </button>
+      )}
+      <p className="muted">{passkey ? "of geef je eigenaarstoken in." : "Geef je eigenaarstoken in."}</p>
+      <form onSubmit={withToken}>
+        <input type="password" autoFocus={!passkey} value={token} onChange={(e) => setToken(e.target.value)} placeholder="Eigenaarstoken" />
+        <button className={passkey ? "" : "primary"} disabled={!token.trim() || busy}>Ontgrendelen</button>
       </form>
-      {error && <p className="error">{error}</p>}
+      {(msg || error) && <p className="error">{msg || error}</p>}
     </div>
   );
 }
@@ -43,7 +80,8 @@ export default function App() {
       .catch((e) => {
         if (e instanceof ApiError && (e.status === 401 || e.status === 503)) {
           setAuthed(false);
-          setError(e.status === 503 ? e.message : auth.get() ? "Dat token werd niet aanvaard." : null);
+          setError(e.status === 503 ? e.message : auth.get() ? "Je bent afgemeld op dit toestel. Meld opnieuw aan." : null);
+          if (e.status === 401) auth.clear();
         } else setError("AURIX Core is niet bereikbaar. Draait aurix-server?");
       });
   }, []);
@@ -68,9 +106,11 @@ export default function App() {
       status={status}
       onRefresh={refresh}
       onLock={() => {
-        auth.clear();
-        setAuthed(false);
-        setError(null);
+        api.logout().catch(() => {}).finally(() => {
+          auth.clear();
+          setAuthed(false);
+          setError(null);
+        });
       }}
     />
   );

@@ -89,6 +89,16 @@ export function Home({
     refresh();
   };
   const activeRuns = hud?.agent_runs?.filter((r) => ["queued", "running", "awaiting_approval"].includes(r.status)).length ?? 0;
+  // opened from a push notification: /?open=approvals or /?conversation=<id>
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const open = q.get("open");
+    const conv = q.get("conversation");
+    if (conv) openConversation(conv);
+    else if (open && open in TITLES) setPopup(open as HudView);
+    if (open || conv) window.history.replaceState(null, "", "/");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const voiceReady = status?.voice?.state === "ready";
 
   return (

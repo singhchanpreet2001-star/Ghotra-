@@ -73,8 +73,8 @@ Owner's choices (2026-12-12): always-on machine decided later; remote access via
 - [x] Encrypted off-site backups with an automatic test restore after every copy (0.11.0)
 - [x] Health panel: disk space, backup and off-site freshness, uptime (0.11.0)
 - [x] Remote access via Tailscale documented (`tailscale serve`: HTTPS, nothing opened on the router) (0.11.0)
-- [ ] Installable PWA for the phone with push notifications for approvals
-- [ ] Passkey (WebAuthn) login and per-device sessions; second factor for Level 3
+- [x] Installable PWA for the phone with push notifications for approvals (0.12.0)
+- [x] Passkey (WebAuthn) login and per-device sessions; passkey as second factor for Level 3 (0.12.0)
 - [ ] Migration to the always-on machine (once chosen)
 
 ## M6 – Finance, business & home

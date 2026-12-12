@@ -84,6 +84,13 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 * Every copy is test-restored (decrypted, zip checked, SQLite `integrity_check`) before it counts as good; failures are shown in the health panel and the audit log (`backup.offsite_failed`).
 * Remote access goes through Tailscale (`tailscale serve`): AURIX keeps listening on 127.0.0.1 only, Tailscale adds HTTPS and only devices signed in to the owner's tailnet can reach it. Nothing is opened on the router. Do not use `tailscale funnel` (that would put AURIX on the public internet).
 
+## Devices, passkeys and push (0.12.0)
+
+* Signing in exchanges the owner token for a random per-device session token (only its SHA-256 is stored); the browser keeps only that. Devices can be signed out one by one; the owner token keeps working (scripts, recovery) and is rotated with `new-token --save`. Failed sign-ins are rate-limited (10 per minute) and audited (`auth.failed`).
+* Passkeys (WebAuthn, user verification required): only public keys are stored, bound to the address (RP ID) they were made on; each challenge is single-use and expires after 5 minutes; the browser's origin is verified, so a phishing site cannot use them. With a passkey for the address in use, approving a Level-3 action also needs a fresh passkey check (`approval.passkey` in the audit log), on top of typing `AUTHORIZE <tool>`.
+* Web Push: messages are signed with AURIX's own VAPID key (in the data folder) and encrypted per device (RFC 8291); Apple/Google/Mozilla only relay ciphertext. Payloads hold the notification title and up to 300 characters. Subscriptions that the push service reports as gone are deleted.
+* The service worker never caches `/api/` responses; it only keeps the app shell and the hashed build files.
+
 ## Known limitations (M1)
 
 * Single owner, single static bearer token. The console keeps it in `localStorage`; an XSS bug in the console would expose it. Mitigation now: no third-party scripts, no HTML rendering of model output (plain text only), localhost binding. Planned: passkeys + HttpOnly session cookies (M5).

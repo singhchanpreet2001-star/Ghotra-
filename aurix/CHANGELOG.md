@@ -2,6 +2,15 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.12.0] – 2026-12-12 — AURIX on the phone: app, push, passkeys, devices (M5 part 2)
+
+### Added
+- **Installable app (PWA)**: open AURIX on the phone (via Tailscale, https) and choose "Zet op beginscherm" / "App installeren". Own icon, full screen, the app shell keeps opening when the connection drops. The layout is adapted for phones (scrollable top buttons, compact chat bar, full-width pop-ups).
+- **Push notifications**: "🔔 Meldingen aanzetten" (Systeem → Toestellen & meldingen). Approvals, reminders, task and agent results, page changes and webhooks then arrive on the phone, also when AURIX is closed; tapping one opens the right place (e.g. Goedkeuringen). Contents are end-to-end encrypted for your device (Web Push, VAPID key made on first start). iPhone: iOS 16.4+, from the home-screen app.
+- **Sign-in per device**: signing in with the owner token now gives this device its own session; the browser no longer keeps the owner token. "Toestellen" lists every device with its last activity; a lost phone can be signed out on its own. 🔒 signs this device out. At most 10 failed sign-ins per minute.
+- **Passkeys**: "＋ Passkey toevoegen" and then "◉ Ontgrendelen met passkey" (fingerprint, face or PIN). With a passkey on the address in use, Level-3 approvals also ask for it (second factor; `AURIX_L3_REQUIRES_PASSKEY`).
+- API: `/api/auth/login`, `/api/auth/logout`, `/api/auth/passkey/*`, `/api/devices`, `/api/passkeys`, `/api/approvals/{id}/passkey-options`, `/api/push/*`. Settings: `AURIX_PUSH_ENABLED`, `AURIX_PUSH_KEY_FILE`, `AURIX_PUSH_CONTACT`, `AURIX_L3_REQUIRES_PASSKEY`. New dependencies: `webauthn`, `pywebpush` (backend), `@simplewebauthn/browser` (console).
+
 ## [0.11.0] – 2026-12-12 — Off-site backups, health panel, Tailscale (M5 part 1)
 
 ### Added

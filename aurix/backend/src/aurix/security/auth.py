@@ -1,7 +1,7 @@
 """Owner authentication (milestone M1: single owner, bearer token).
 
-Only the SHA-256 digest of the token is configured on the server. Multi-device sessions, roles and
-WebAuthn/passkeys are planned for M5 (see ROADMAP.md).
+Only the SHA-256 digest of the token is configured on the server. Since M5 a sign-in also creates a
+per-device session token (aurix.security.devices), accepted here as well; the owner token keeps working.
 
 Generate a token:  python -m aurix.security.auth new-token
 Check the setup:   python -m aurix.security.auth check   (run in the folder that holds .env)
@@ -47,11 +47,19 @@ async def require_owner(request: Request, settings: Settings = Depends(get_setti
         )
     header = request.headers.get("authorization", "")
     scheme, _, token = header.partition(" ")
-    if scheme.lower() != "bearer" or not verify_token(token.strip(), settings.owner_token_sha256):
-        raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED, "Invalid or missing token", headers={"WWW-Authenticate": "Bearer"}
-        )
-    return "owner"
+    token = token.strip()
+    request.state.device_id = None
+    if scheme.lower() == "bearer" and verify_token(token, settings.owner_token_sha256):
+        return "owner"
+    devices = getattr(request.app.state, "devices", None)
+    if scheme.lower() == "bearer" and devices is not None:
+        device_id = await devices.check(token)
+        if device_id:
+            request.state.device_id = device_id
+            return "owner"
+    raise HTTPException(
+        status.HTTP_401_UNAUTHORIZED, "Invalid or missing token", headers={"WWW-Authenticate": "Bearer"}
+    )
 
 
 def check_setup() -> int:

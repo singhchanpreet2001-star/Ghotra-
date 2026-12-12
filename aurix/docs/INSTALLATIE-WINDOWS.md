@@ -306,6 +306,19 @@ Met Tailscale open je AURIX veilig op je gsm, ook onderweg, zonder iets op je ro
    Tailscale toont een adres zoals `https://laptop-naam.tail1234.ts.net`. Dit hoef je maar één keer te doen; het blijft staan.
 5. **Gsm:** open dat adres in Safari of Chrome en log in met je owner token. Tip: "Zet op beginscherm" voor een snelkoppeling.
 
+### De AURIX-app op je gsm, met meldingen en passkey
+
+Als je AURIX via het Tailscale-adres op je gsm open hebt:
+
+1. **App op je beginscherm:**
+   - iPhone (Safari): tik op het deel-icoon (vierkant met pijl) → **Zet op beginscherm** → **Voeg toe**.
+   - Android (Chrome): menu ⋮ → **App installeren** (of **Toevoegen aan startscherm**).
+   Open AURIX voortaan via het icoon op je beginscherm.
+2. **Inloggen:** geef één keer je eigenaarstoken in. Je gsm krijgt dan een eigen sessie; het token zelf wordt niet op de gsm bewaard.
+3. **Passkey:** ga naar **Systeem → Toestellen & meldingen → ＋ Passkey toevoegen op dit toestel** en bevestig met Face ID, vingerafdruk of pincode. Daarna ontgrendel je met **◉ Ontgrendelen met passkey**. Doe dit op elk adres dat je gebruikt (ook op de laptop, `localhost`). Met een passkey vragen niveau-3-acties hem ook als extra bevestiging.
+4. **Meldingen:** tik op **🔔 Meldingen aanzetten** en kies **Sta toe**. Tik op **Testmelding**: binnen enkele seconden verschijnt er een melding. Op iPhone werkt dit alleen vanuit de app op het beginscherm (iOS 16.4 of nieuwer).
+5. **Gsm kwijt?** Open AURIX op de laptop → **Systeem → Toestellen** → **Afmelden** bij die gsm.
+
 Belangrijk:
 - Gebruik **nooit** `tailscale funnel`: dat zet AURIX op het open internet.
 - Werkt alleen als je laptop aan staat en niet slaapt. Daarvoor is later het "altijd aan"-toestel.

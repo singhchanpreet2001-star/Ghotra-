@@ -125,6 +125,8 @@ class Scheduler:
         self._task: asyncio.Task[None] | None = None
         self._running: set[str] = set()
         self.last_error: str | None = None
+        # called after every new notification (M5: Web Push to the owner's phone)
+        self.on_notify: Callable[[Notification], Awaitable[None]] | None = None
 
     # ------------------------------------------------------------ lifecycle
 
@@ -342,7 +344,12 @@ class Scheduler:
             n = Notification(kind=kind, title=title[:200], body=body, conversation_id=conversation_id, job_id=job_id)
             s.add(n)
             await s.commit()
-            return n
+        if self.on_notify:
+            try:
+                await self.on_notify(n)
+            except Exception as e:  # a push problem must never lose the notification itself
+                log.warning("notification hook failed: %s", e)
+        return n
 
     async def notifications(self, limit: int = 50, unread_only: bool = False) -> list[Notification]:
         async with self.db.sessionmaker() as s:

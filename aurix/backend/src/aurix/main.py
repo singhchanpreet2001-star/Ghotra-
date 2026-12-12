@@ -19,6 +19,7 @@ from aurix.agents.tools import agent_tools
 from aurix.api.routes import router
 from aurix.automation.monitor_tools import monitor_tools
 from aurix.automation.monitors import MonitorService
+from aurix.automation.push import PushService
 from aurix.automation.scheduler import Scheduler, TaskOutcome
 from aurix.automation.tools import automation_tools
 from aurix.automation.webhooks import WebhookService
@@ -33,6 +34,7 @@ from aurix.memory.embeddings import EmbeddingService
 from aurix.memory.service import MemoryService
 from aurix.memory.summaries import SummaryService
 from aurix.security import audit
+from aurix.security.devices import DeviceService
 from aurix.tools.base import ToolRegistry
 from aurix.tools.calculator import calculator_tool
 from aurix.tools.clock import make_clock_tool
@@ -261,6 +263,11 @@ def create_app(
             enabled=settings.scheduler_enabled,
         )
         app.state.scheduler = scheduler
+        app.state.devices = DeviceService(db)
+        push = PushService(db, settings.push_key_file, settings.push_contact, enabled=settings.push_enabled)
+        push.start()
+        app.state.push = push
+        scheduler.on_notify = push.on_notification
         app.state.orchestrator.services["scheduler"] = scheduler
 
         async def notify(kind: str, title: str, body: str, conversation_id: str | None = None) -> None:

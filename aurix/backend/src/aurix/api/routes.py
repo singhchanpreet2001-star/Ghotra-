@@ -36,7 +36,8 @@ from aurix.documents.extract import SUPPORTED, ExtractionError, extract_text
 from aurix.llm.costs import spent_this_month_usd
 from aurix.memory.service import KINDS, to_dict
 from aurix.security import audit
-from aurix.security.auth import require_owner
+from aurix.security.auth import require_owner, verify_token
+from aurix.security.devices import DeviceError, device_to_dict, passkey_to_dict
 from aurix.world.places import EUROPE, REGIONS
 from aurix.world.places import region as region_by_id
 
@@ -432,10 +433,38 @@ async def delete_conversation(cid: str, request: Request) -> dict[str, Any]:
 # ------------------------------------------------------------------ approvals
 
 
+class PasskeyProof(BaseModel):
+    challenge_id: str
+    credential: dict[str, Any]
+
+
 class DecisionIn(BaseModel):
     approve: bool
     confirmation: str | None = None
     note: str | None = Field(default=None, max_length=1000)
+    passkey: PasskeyProof | None = None
+
+
+async def _second_factor(request: Request, aid: str, body: DecisionIn) -> None:
+    """Level 3 + a passkey for this address exists: approving also needs a fresh passkey check (M5)."""
+    st = request.app.state
+    if not body.approve or not st.settings.l3_requires_passkey:
+        return
+    async with st.db.sessionmaker() as s:
+        appr = await s.get(ApprovalRequest, aid)
+    if appr is None or appr.level < 3:
+        return
+    origin, rp_id = _origin(request)
+    if not await st.devices.passkeys(rp_id):
+        return
+    if body.passkey is None:
+        raise HTTPException(428, "passkey required: confirm this Level-3 action with your passkey")
+    try:
+        await st.devices.assertion_verify(body.passkey.challenge_id, body.passkey.credential, origin, f"confirm:{aid}")
+    except DeviceError as e:
+        raise HTTPException(403, str(e)) from e
+    async with st.db.sessionmaker() as s:
+        await audit.record(s, "owner", "approval.passkey", aid, {"rp_id": rp_id})
 
 
 @owner.get("/approvals")
@@ -450,11 +479,13 @@ async def approvals(request: Request, status: str = "pending") -> list[dict[str,
 @owner.post("/approvals/{aid}/decision/stream")
 async def decide_stream(aid: str, body: DecisionIn, request: Request) -> StreamingResponse:
     orch = request.app.state.orchestrator
+    await _second_factor(request, aid, body)
     return _stream(lambda emit: orch.decide(aid, body.approve, body.confirmation, body.note, emit=emit))
 
 
 @owner.post("/approvals/{aid}/decision")
 async def decide(aid: str, body: DecisionIn, request: Request) -> dict[str, Any]:
+    await _second_factor(request, aid, body)
     try:
         r = await request.app.state.orchestrator.decide(aid, body.approve, body.confirmation, body.note)
     except Exception as e:
@@ -1002,6 +1033,195 @@ async def summarize_conversation(conversation_id: str, request: Request) -> dict
 @owner.get("/mcp")
 async def mcp_status(request: Request) -> dict[str, Any]:
     return request.app.state.mcp.status()
+
+
+# ------------------------------------------------------------------ devices, passkeys, push (M5)
+
+
+def _origin(request: Request) -> tuple[str, str]:
+    """The browser's origin and the WebAuthn RP ID (its host name) for the address the owner uses."""
+    origin = request.headers.get("origin") or f"{request.url.scheme}://{request.url.netloc}"
+    return origin, (urlparse(origin).hostname or "localhost")
+
+
+_login_failures: list[float] = []
+
+
+def _too_many_failures() -> bool:
+    import time
+
+    now = time.monotonic()
+    _login_failures[:] = [t for t in _login_failures if now - t < 60]
+    return len(_login_failures) >= 10
+
+
+class LoginIn(BaseModel):
+    token: str = Field(min_length=1, max_length=500)
+    device_name: str = Field(default="", max_length=100)
+
+
+@router.post("/api/auth/login")
+async def login(body: LoginIn, request: Request) -> dict[str, Any]:
+    """Owner token -> a session token for this device (the owner token is not kept by the browser)."""
+    import time
+
+    st = request.app.state
+    if _too_many_failures():
+        raise HTTPException(429, "Te veel mislukte pogingen. Wacht een minuut.")
+    if not verify_token(body.token, st.settings.owner_token_sha256):
+        _login_failures.append(time.monotonic())
+        async with st.db.sessionmaker() as s:
+            await audit.record(s, "unknown", "auth.failed", None, {"method": "token"})
+        raise HTTPException(401, "Dat token werd niet aanvaard.")
+    d, token = await st.devices.create(body.device_name, request.headers.get("user-agent", ""), "token")
+    return {"session_token": token, "device": device_to_dict(d, d.id)}
+
+
+@router.get("/api/auth/passkey/available")
+async def passkey_available(request: Request) -> dict[str, Any]:
+    _, rp_id = _origin(request)
+    return {"available": bool(await request.app.state.devices.passkeys(rp_id)), "rp_id": rp_id}
+
+
+@router.post("/api/auth/passkey/login/options")
+async def passkey_login_options(request: Request) -> dict[str, Any]:
+    _, rp_id = _origin(request)
+    try:
+        return await request.app.state.devices.assertion_options(rp_id, "login")
+    except DeviceError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+class PasskeyLoginIn(PasskeyProof):
+    device_name: str = Field(default="", max_length=100)
+
+
+@router.post("/api/auth/passkey/login")
+async def passkey_login(body: PasskeyLoginIn, request: Request) -> dict[str, Any]:
+    import time
+
+    st = request.app.state
+    if _too_many_failures():
+        raise HTTPException(429, "Te veel mislukte pogingen. Wacht een minuut.")
+    origin, _ = _origin(request)
+    try:
+        await st.devices.assertion_verify(body.challenge_id, body.credential, origin, "login")
+    except DeviceError as e:
+        _login_failures.append(time.monotonic())
+        raise HTTPException(401, str(e)) from e
+    d, token = await st.devices.create(body.device_name, request.headers.get("user-agent", ""), "passkey")
+    return {"session_token": token, "device": device_to_dict(d, d.id)}
+
+
+@owner.post("/auth/logout")
+async def logout(request: Request) -> dict[str, Any]:
+    if request.state.device_id:
+        await request.app.state.devices.revoke(request.state.device_id)
+    return {"ok": True}
+
+
+@owner.get("/devices")
+async def devices_list(request: Request) -> dict[str, Any]:
+    st = request.app.state
+    _, rp_id = _origin(request)
+    return {
+        "current": request.state.device_id,
+        "rp_id": rp_id,
+        "devices": [device_to_dict(d, request.state.device_id) for d in await st.devices.devices()],
+        "passkeys": [passkey_to_dict(p) for p in await st.devices.passkeys()],
+        "push": {
+            "ready": st.push.ready,
+            "public_key": st.push.public_key,
+            "error": st.push.error,
+            "subscriptions": [
+                {
+                    "id": p.id,
+                    "name": p.name,
+                    "device_id": p.device_id,
+                    "last_ok": p.last_ok,
+                    "endpoint_host": urlparse(p.endpoint).hostname,
+                }
+                for p in await st.push.subscriptions()
+            ],
+        },
+    }
+
+
+@owner.delete("/devices/{device_id}")
+async def devices_revoke(device_id: str, request: Request) -> dict[str, Any]:
+    if not await request.app.state.devices.revoke(device_id):
+        raise HTTPException(404, "not found")
+    return {"revoked": device_id}
+
+
+@owner.post("/passkeys/options")
+async def passkey_register_options(request: Request) -> dict[str, Any]:
+    _, rp_id = _origin(request)
+    return await request.app.state.devices.register_options(rp_id)
+
+
+class PasskeyRegisterIn(PasskeyProof):
+    name: str = Field(default="", max_length=100)
+
+
+@owner.post("/passkeys")
+async def passkey_register(body: PasskeyRegisterIn, request: Request) -> dict[str, Any]:
+    origin, _ = _origin(request)
+    try:
+        p = await request.app.state.devices.register_verify(body.challenge_id, body.credential, origin, body.name)
+    except DeviceError as e:
+        raise HTTPException(400, str(e)) from e
+    return passkey_to_dict(p)
+
+
+@owner.delete("/passkeys/{passkey_id}")
+async def passkey_delete(passkey_id: str, request: Request) -> dict[str, Any]:
+    if not await request.app.state.devices.delete_passkey(passkey_id):
+        raise HTTPException(404, "not found")
+    return {"deleted": passkey_id}
+
+
+@owner.post("/approvals/{aid}/passkey-options")
+async def approval_passkey_options(aid: str, request: Request) -> dict[str, Any]:
+    _, rp_id = _origin(request)
+    try:
+        return await request.app.state.devices.assertion_options(rp_id, f"confirm:{aid}")
+    except DeviceError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+class PushSubIn(BaseModel):
+    subscription: dict[str, Any]
+    name: str = Field(default="", max_length=100)
+
+
+@owner.post("/push/subscribe")
+async def push_subscribe(body: PushSubIn, request: Request) -> dict[str, Any]:
+    st = request.app.state
+    if not st.push.ready:
+        raise HTTPException(503, f"push is not available: {st.push.error or 'switched off'}")
+    try:
+        sub = await st.push.subscribe(body.subscription, body.name, request.state.device_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"id": sub.id}
+
+
+class PushUnsubIn(BaseModel):
+    endpoint: str | None = None
+    id: str | None = None
+
+
+@owner.post("/push/unsubscribe")
+async def push_unsubscribe(body: PushUnsubIn, request: Request) -> dict[str, Any]:
+    return {"removed": await request.app.state.push.unsubscribe(body.endpoint, body.id)}
+
+
+@owner.post("/push/test")
+async def push_test(request: Request) -> dict[str, Any]:
+    return await request.app.state.push.send(
+        {"title": "✦ AURIX", "body": "Testmelding: meldingen op dit toestel werken.", "url": "/", "tag": "test"}
+    )
 
 
 # ------------------------------------------------------------------ backups

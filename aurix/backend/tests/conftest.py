@@ -100,6 +100,7 @@ def settings(tmp_path: Path) -> Settings:
         scheduler_enabled=False,  # tests drive the scheduler by hand (Scheduler.tick)
         weather_enabled=False,  # no network in tests; test_weather.py fakes Open-Meteo
         mcp_config=None,  # test_mcp.py points this at its own demo server
+        push_key_file=tmp_path / "vapid.pem",
         _env_file=None,
     )
 

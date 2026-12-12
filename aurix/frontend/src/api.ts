@@ -340,6 +340,44 @@ export interface BackupStatus {
   offsite_error: string | null;
 }
 
+export interface PasskeyProof {
+  challenge_id: string;
+  credential: unknown;
+}
+export interface PasskeyOptions {
+  challenge_id: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  options: any;
+}
+export interface DeviceInfo {
+  id: string;
+  name: string;
+  method: "token" | "passkey";
+  user_agent: string;
+  created_at: string;
+  last_seen: string | null;
+  current: boolean;
+}
+export interface PasskeyInfo {
+  id: string;
+  name: string;
+  rp_id: string;
+  created_at: string;
+  last_used: string | null;
+}
+export interface DevicesView {
+  current: string | null;
+  rp_id: string;
+  devices: DeviceInfo[];
+  passkeys: PasskeyInfo[];
+  push: {
+    ready: boolean;
+    public_key: string | null;
+    error: string | null;
+    subscriptions: { id: string; name: string; device_id: string | null; last_ok: string | null; endpoint_host: string }[];
+  };
+}
+
 export interface HealthDetails {
   version: string;
   started_at: string;
@@ -460,15 +498,34 @@ export const api = {
     tier?: Tier,
     spoken_language?: string,
   ) => stream("/api/chat/stream", { message, conversation_id, tier, spoken_language }, onEvent),
-  decide: (id: string, approve: boolean, confirmation?: string, note?: string) =>
-    call<TurnResult>("POST", `/api/approvals/${id}/decision`, { approve, confirmation, note }),
+  decide: (id: string, approve: boolean, confirmation?: string, note?: string, passkey?: PasskeyProof) =>
+    call<TurnResult>("POST", `/api/approvals/${id}/decision`, { approve, confirmation, note, passkey }),
   decideStream: (
     id: string,
     approve: boolean,
     onEvent: (e: StreamEvent) => void,
     confirmation?: string,
     note?: string,
-  ) => stream(`/api/approvals/${id}/decision/stream`, { approve, confirmation, note }, onEvent),
+    passkey?: PasskeyProof,
+  ) => stream(`/api/approvals/${id}/decision/stream`, { approve, confirmation, note, passkey }, onEvent),
+  // M5: sign-in per device, passkeys, push
+  login: (token: string, device_name: string) =>
+    call<{ session_token: string; device: DeviceInfo }>("POST", "/api/auth/login", { token, device_name }),
+  logout: () => call<{ ok: boolean }>("POST", "/api/auth/logout"),
+  passkeyAvailable: () => call<{ available: boolean; rp_id: string }>("GET", "/api/auth/passkey/available"),
+  passkeyLoginOptions: () => call<PasskeyOptions>("POST", "/api/auth/passkey/login/options"),
+  passkeyLogin: (proof: PasskeyProof, device_name: string) =>
+    call<{ session_token: string; device: DeviceInfo }>("POST", "/api/auth/passkey/login", { ...proof, device_name }),
+  devices: () => call<DevicesView>("GET", "/api/devices"),
+  revokeDevice: (id: string) => call<unknown>("DELETE", `/api/devices/${id}`),
+  passkeyOptions: () => call<PasskeyOptions>("POST", "/api/passkeys/options"),
+  addPasskey: (proof: PasskeyProof, name: string) => call<PasskeyInfo>("POST", "/api/passkeys", { ...proof, name }),
+  deletePasskey: (id: string) => call<unknown>("DELETE", `/api/passkeys/${id}`),
+  approvalPasskeyOptions: (id: string) => call<PasskeyOptions>("POST", `/api/approvals/${id}/passkey-options`),
+  pushSubscribe: (subscription: PushSubscriptionJSON, name: string) =>
+    call<{ id: string }>("POST", "/api/push/subscribe", { subscription, name }),
+  pushUnsubscribe: (endpoint: string) => call<{ removed: boolean }>("POST", "/api/push/unsubscribe", { endpoint }),
+  pushTest: () => call<{ sent: number; failed: number; removed: number }>("POST", "/api/push/test"),
   uploadDocument: async (file: File) => {
     const form = new FormData();
     form.append("file", file);

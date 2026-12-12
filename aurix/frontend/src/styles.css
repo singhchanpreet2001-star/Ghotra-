@@ -773,3 +773,28 @@ th, td { border-bottom-color: var(--glass-line); }
 .mcp-tools .lvl3 { color: var(--bad); }
 .mcp-tools .lvl0 { opacity: 0.5; text-decoration: line-through; }
 @media (max-width: 760px) { .hook-form { grid-template-columns: 1fr; } .hook-form button { grid-column: 1; } }
+
+/* ------------------------------------------------------------ toestellen, passkeys, app (0.12) */
+.dev-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--glass-line); }
+.dev-list li:last-child { border-bottom: 0; }
+.dev-list .badge { margin-left: 8px; }
+.passkey-btn { min-width: 260px; margin: 6px 0 2px; }
+.card .row { display: flex; gap: 8px; align-items: center; }
+@media (display-mode: standalone) {
+  .home-top { padding-top: max(10px, env(safe-area-inset-top)); }
+  .home { padding-bottom: env(safe-area-inset-bottom); }
+}
+
+/* phone (0.12): scrollable top buttons, compact composer */
+@media (max-width: 760px) {
+  .home-nav { flex-wrap: nowrap; scrollbar-width: none; border-radius: 16px; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .home-nav::-webkit-scrollbar { display: none; }
+  .home-nav button { white-space: nowrap; flex: 0 0 auto; padding: 6px 10px; font-size: 0.9em; }
+  .composer-row { gap: 2px; }
+  .composer-row select { display: none; }
+  .composer-row .attach { padding: 6px; }
+  .composer-row textarea { min-width: 0; flex: 1 1 auto; }
+  .modal { padding: 64px 8px 8px; }
+  .modal-panel, .modal-panel.wide { max-height: calc(100dvh - 72px); }
+  .cards { grid-template-columns: 1fr !important; }
+}
