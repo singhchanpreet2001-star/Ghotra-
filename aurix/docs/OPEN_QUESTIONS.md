@@ -12,7 +12,7 @@ Decisions that need personal information, credentials, money or an architectural
 5. **Voice personality:** voice gender/tone, formality (je/u in Dutch), name pronunciation.
 
 ## Needed before M5 (always-on & mobile)
-6. **Always-on host:** keep the laptop on, or buy a low-power mini PC (~€200–400, one-off, needs your approval)? Do you already have a NAS or home server?
+6. **Always-on host:** deferred by the owner (2026-12-12: "later beslissen"). Decided: remote access via Tailscale; off-site backups encrypted in a OneDrive/Google Drive folder.
 7. **Phone:** iPhone or Android? (Affects push notifications for the PWA.)
 
 ## Needed before M6 (finance, business, home)

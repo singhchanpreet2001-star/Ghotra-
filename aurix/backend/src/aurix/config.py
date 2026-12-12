@@ -72,6 +72,11 @@ class Settings(BaseSettings):
     backup_dir: Path = Path("./data/backups")
     backup_interval_hours: float = 24.0
     backup_keep: int = 7
+    # Off-site copies (M5): an encrypted copy of every backup in a synced folder (OneDrive, Google Drive) or on
+    # a USB disk, checked by a test restore. Needs AURIX_BACKUP_KEY (python -m aurix.security.vault new-key).
+    offsite_dir: Path | None = None
+    offsite_keep: int = 14
+    backup_key: SecretStr | None = None
 
     # Voice (M3). Needs: pip install -e ".[voice]". All speech processing runs locally; audio is never stored.
     voice_enabled: bool = True

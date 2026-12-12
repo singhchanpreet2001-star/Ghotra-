@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -187,6 +189,8 @@ def create_app(
         key = settings.anthropic_api_key.get_secret_value() if settings.anthropic_api_key else None
         prov = provider or AnthropicProvider(key, refusal_fallbacks=settings.refusal_fallbacks)
         app.state.settings = settings
+        app.state.started_at = datetime.now(UTC).isoformat()
+        app.state.started_monotonic = time.time()
         app.state.db = db
         app.state.provider = prov
         app.state.weather = weather_service(settings)

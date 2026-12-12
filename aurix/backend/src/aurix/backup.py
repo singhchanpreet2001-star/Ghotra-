@@ -6,9 +6,14 @@ newest `AURIX_BACKUP_KEEP`. Restoring is a command-line action while AURIX is st
 
     python -m aurix.backup list
     python -m aurix.backup create
-    python -m aurix.backup restore <file.zip> --yes
+    python -m aurix.backup restore <file.zip|file.aurix> --yes
+    python -m aurix.backup offsite      make and check an encrypted off-site copy now
 
 Restore first makes a safety backup of the current state, so a restore can itself be undone.
+
+Off-site (M5): with AURIX_OFFSITE_DIR (e.g. a folder in OneDrive) and AURIX_BACKUP_KEY set, every backup is
+also written there encrypted (`.aurix`, see aurix.security.vault), then decrypted again into a temporary
+folder and checked (zip readable, SQLite integrity check, manifest), so you know the copy can be restored.
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ from typing import Any
 
 from aurix import __version__
 from aurix.config import Settings
+from aurix.security.vault import VaultError, decrypt_file, encrypt_file
 
 log = logging.getLogger("aurix.backup")
 PREFIX = "aurix-backup-"
@@ -112,8 +118,81 @@ def prune(directory: Path, keep: int) -> list[Path]:
     return removed
 
 
+def list_offsite(directory: Path | None) -> list[Path]:
+    if directory is None or not directory.is_dir():
+        return []
+    return sorted(directory.glob(f"{PREFIX}*.zip.aurix"), key=lambda p: p.name, reverse=True)
+
+
+def _key(settings: Settings) -> str:
+    key = settings.backup_key.get_secret_value() if settings.backup_key else ""
+    if not key:
+        raise BackupError("AURIX_BACKUP_KEY is not set (make one: python -m aurix.security.vault new-key --save)")
+    return key
+
+
+def verify_archive(archive: Path) -> dict[str, Any]:
+    """Check that a backup zip can be restored: readable, manifest present, SQLite database intact."""
+    try:
+        with zipfile.ZipFile(archive) as z:
+            bad = z.testzip()
+            if bad:
+                raise BackupError(f"damaged entry in the backup: {bad}")
+            manifest = json.loads(z.read("manifest.json"))
+            if manifest.get("database") == "sqlite":
+                with tempfile.TemporaryDirectory() as td:
+                    z.extract("aurix.db", td)
+                    con = sqlite3.connect(Path(td) / "aurix.db")
+                    try:
+                        ok = con.execute("PRAGMA integrity_check").fetchone()[0]
+                        tables = con.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0]
+                    finally:
+                        con.close()
+                if ok != "ok":
+                    raise BackupError(f"database in the backup is damaged: {ok}")
+                manifest["tables"] = tables
+    except (zipfile.BadZipFile, KeyError, ValueError, sqlite3.Error) as e:
+        raise BackupError(f"backup cannot be read: {type(e).__name__}: {e}") from e
+    return manifest
+
+
+def copy_offsite(settings: Settings, archive: Path) -> Path:
+    """Encrypt `archive` into the off-site folder, then test-restore the encrypted copy. Returns the copy."""
+    if settings.offsite_dir is None:
+        raise BackupError("AURIX_OFFSITE_DIR is not set")
+    key = _key(settings)
+    out = settings.offsite_dir
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise BackupError(f"off-site folder not reachable: {out} ({e})") from e
+    target = out / (archive.name + ".aurix")
+    encrypt_file(archive, target, key)
+    with tempfile.TemporaryDirectory() as td:
+        plain = Path(td) / archive.name
+        try:
+            decrypt_file(target, plain, key)
+        except VaultError as e:
+            raise BackupError(f"test restore of the off-site copy failed: {e}") from e
+        verify_archive(plain)
+    for old in list_offsite(out)[max(settings.offsite_keep, 1) :]:
+        old.unlink(missing_ok=True)
+    return target
+
+
 def restore_backup(settings: Settings, archive: Path) -> Path:
-    """Replace the database and workspace with the archive's. Run only while AURIX is stopped."""
+    """Replace the database and workspace with the archive's. Run only while AURIX is stopped.
+    An encrypted off-site copy (.aurix) is decrypted first with AURIX_BACKUP_KEY."""
+    if archive.suffix == ".aurix":
+        with tempfile.TemporaryDirectory() as td:
+            plain = Path(td) / archive.stem
+            try:
+                decrypt_file(archive, plain, _key(settings))
+            except VaultError as e:
+                raise BackupError(str(e)) from e
+            verify_archive(plain)
+            result = restore_backup(settings, plain)
+            return archive if result == plain else result
     with zipfile.ZipFile(archive) as z:
         names = z.namelist()
         manifest = json.loads(z.read("manifest.json")) if "manifest.json" in names else {}
@@ -153,6 +232,10 @@ class BackupStatus:
     last_at: str | None = None
     last_error: str | None = None
     running: bool = False
+    offsite_dir: str | None = None
+    offsite_at: str | None = None  # last encrypted copy that passed the test restore
+    offsite_file: str | None = None
+    offsite_error: str | None = None
 
 
 class BackupScheduler:
@@ -163,6 +246,12 @@ class BackupScheduler:
         self.on_event = on_event  # async callable(action, detail) for the audit log
         self.check_seconds = check_seconds
         self.status = BackupStatus(settings.backup_enabled, str(settings.backup_dir.resolve()))
+        if settings.offsite_dir is not None:
+            self.status.offsite_dir = str(settings.offsite_dir)
+            copies = list_offsite(settings.offsite_dir)
+            if copies:
+                self.status.offsite_at = datetime.fromtimestamp(copies[0].stat().st_mtime, UTC).isoformat()
+                self.status.offsite_file = copies[0].name
         self._task: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
         newest = list_backups(settings.backup_dir)
@@ -205,7 +294,23 @@ class BackupScheduler:
             if self.on_event:
                 await self.on_event("backup.created", {"file": path.name, "bytes": path.stat().st_size})
             log.info("backup created: %s", path)
+            if self.settings.offsite_dir is not None:
+                await self._offsite(path)
             return path
+
+    async def _offsite(self, path: Path) -> None:
+        try:
+            copy = await asyncio.to_thread(copy_offsite, self.settings, path)
+        except Exception as e:  # the local backup exists; report the off-site problem, do not fail
+            self.status.offsite_error = f"{type(e).__name__}: {e}"
+            log.warning("off-site copy failed: %s", self.status.offsite_error)
+            if self.on_event:
+                await self.on_event("backup.offsite_failed", {"error": self.status.offsite_error})
+            return
+        self.status.offsite_at, self.status.offsite_file = datetime.now(UTC).isoformat(), copy.name
+        self.status.offsite_error = None
+        if self.on_event:
+            await self.on_event("backup.offsite", {"file": copy.name, "bytes": copy.stat().st_size, "verified": True})
 
     async def _loop(self) -> None:
         while True:
@@ -222,7 +327,7 @@ def main(argv: list[str] | None = None) -> int:
 
     args = sys.argv[1:] if argv is None else argv
     s = get_settings()
-    if not args or args[0] not in ("list", "create", "restore"):
+    if not args or args[0] not in ("list", "create", "restore", "offsite"):
         print(__doc__)
         return 2
     if args[0] == "list":
@@ -234,12 +339,23 @@ def main(argv: list[str] | None = None) -> int:
     if args[0] == "create":
         print(f"Backup created: {create_backup(s)}")
         return 0
+    if args[0] == "offsite":
+        local = create_backup(s)
+        try:
+            copy = copy_offsite(s, local)
+        except BackupError as e:
+            print(f"Mislukt: {e}")
+            return 1
+        print(f"Versleutelde kopie gemaakt en gecontroleerd (proefherstel geslaagd): {copy}")
+        return 0
     if len(args) < 2:
-        print("Usage: python -m aurix.backup restore <file.zip> --yes")
+        print("Usage: python -m aurix.backup restore <file.zip|file.aurix> --yes")
         return 2
     archive = Path(args[1])
     if not archive.is_file():
         archive = s.backup_dir / args[1]
+    if not archive.is_file() and s.offsite_dir is not None:
+        archive = s.offsite_dir / args[1]
     if not archive.is_file():
         print(f"Not found: {args[1]}")
         return 1

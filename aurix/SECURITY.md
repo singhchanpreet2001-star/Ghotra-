@@ -78,6 +78,12 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 * **MCP servers** are added only by the owner, in `backend/mcp_servers.json` (ignored by git; can hold server-specific tokens in `env`). A local server is a program AURIX starts: add only servers you trust. Each tool gets a level (default Level 2, 0 = off); results are wrapped as untrusted. Local servers get a minimal environment (no AURIX keys) plus the `env` given for them. Agents cannot use MCP tools.
 * **Summaries** send only the visible text of the owner's and AURIX's messages to the fast model (no tool results, so external content cannot plant memories), are refused when they look like credentials, are marked with their source, and respect the monthly budget. Switch off with `AURIX_SUMMARIES_ENABLED=false`.
 
+## Off-site backups and remote access (0.11.0)
+
+* Off-site copies are encrypted with AES-256-GCM using a random 256-bit key (`AURIX_BACKUP_KEY`, in `.env` only; never shown by the API). Files are split into chunks; each chunk's number and a last-chunk flag are authenticated, so tampering, reordering or truncation is detected. The cloud provider sees only ciphertext and file sizes/dates. Lose the key and the copies cannot be restored: the owner keeps a second copy in a password manager.
+* Every copy is test-restored (decrypted, zip checked, SQLite `integrity_check`) before it counts as good; failures are shown in the health panel and the audit log (`backup.offsite_failed`).
+* Remote access goes through Tailscale (`tailscale serve`): AURIX keeps listening on 127.0.0.1 only, Tailscale adds HTTPS and only devices signed in to the owner's tailnet can reach it. Nothing is opened on the router. Do not use `tailscale funnel` (that would put AURIX on the public internet).
+
 ## Known limitations (M1)
 
 * Single owner, single static bearer token. The console keeps it in `localStorage`; an XSS bug in the console would expose it. Mitigation now: no third-party scripts, no HTML rendering of model output (plain text only), localhost binding. Planned: passkeys + HttpOnly session cookies (M5).

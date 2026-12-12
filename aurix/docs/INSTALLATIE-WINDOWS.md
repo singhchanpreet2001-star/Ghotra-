@@ -265,7 +265,51 @@ Een back-up terugzetten:
    (vervang de naam door een naam uit de lijst). AURIX bewaart eerst de huidige toestand als extra back-up.
 3. Start AURIX opnieuw met `aurix-server`.
 
-Tip: zet de back-ups ook op een USB-stick of een andere schijf, dan overleven ze een kapotte laptop. Zet in `.env` bijvoorbeeld `AURIX_BACKUP_DIR=D:\AURIX-backups`. Een OneDrive-map kan ook, maar dan staan al je gegevens ook bij Microsoft.
+### Back-ups buitenshuis (versleuteld, in OneDrive of Google Drive)
+
+Zo overleven je gegevens ook een kapotte of gestolen laptop. AURIX zet dan elke dag een **versleutelde** kopie in je OneDrive- of Google Drive-map. Microsoft of Google kunnen die niet lezen.
+
+1. Maak in je OneDrive-map een map `AURIX-backups` (in Verkenner: OneDrive → rechtermuisknop → Nieuw → Map).
+2. Stop AURIX (**Ctrl + C**) en maak de sleutel (in `aurix\backend`, met `.venv` actief):
+   ```powershell
+   python -m aurix.security.vault new-key --save
+   ```
+   De sleutel staat nu in `.env` en wordt één keer getoond.
+3. **Bewaar de sleutel ook in je wachtwoordbeheerder** (of op papier op een veilige plek). Zonder sleutel kan niemand de back-ups openen, ook jij niet. Plak hem nooit in een chat of screenshot.
+4. Open `.env` (`notepad .env`) en voeg toe (vervang JOUWNAAM; kijk in Verkenner hoe je OneDrive-map precies heet, bv. `OneDrive - Persoonlijk`; gebruik `/`):
+   ```
+   AURIX_OFFSITE_DIR=C:/Users/JOUWNAAM/OneDrive/AURIX-backups
+   ```
+5. Test het meteen:
+   ```powershell
+   python -m aurix.backup offsite
+   ```
+   Je ziet "Versleutelde kopie gemaakt en gecontroleerd (proefherstel geslaagd)". In de OneDrive-map staat nu een bestand dat eindigt op `.aurix`.
+6. Start AURIX (`aurix-server`). In **Systeem → Gezondheid** staat "Buitenshuis" nu op groen.
+
+Terugzetten op een nieuwe laptop: installeer AURIX, zet dezelfde `AURIX_BACKUP_KEY` in `.env`, en voer uit:
+```powershell
+python -m aurix.backup restore C:/Users/JOUWNAAM/OneDrive/AURIX-backups/aurix-backup-JJJJMMDD-UUMMSS.zip.aurix --yes
+```
+
+## AURIX op je gsm (Tailscale)
+
+Met Tailscale open je AURIX veilig op je gsm, ook onderweg, zonder iets op je router open te zetten. Alleen jouw eigen toestellen kunnen erbij. Gratis voor persoonlijk gebruik.
+
+1. **Laptop:** ga naar tailscale.com/download, installeer Tailscale voor Windows en log in (bv. met je Google- of Microsoft-account). Tailscale komt rechtsonder bij de klok.
+2. **Gsm:** installeer de app **Tailscale** (App Store / Play Store) en log in met **hetzelfde account**. Zet de schakelaar aan.
+3. **Laptop:** open in de Tailscale-beheerpagina (login.tailscale.com) → **DNS** en zet **MagicDNS** en **HTTPS Certificates** aan (eenmalig).
+4. Start AURIX zoals altijd (`aurix-server`). Open een **tweede** PowerShell-venster en typ:
+   ```powershell
+   tailscale serve --bg 8400
+   ```
+   Tailscale toont een adres zoals `https://laptop-naam.tail1234.ts.net`. Dit hoef je maar één keer te doen; het blijft staan.
+5. **Gsm:** open dat adres in Safari of Chrome en log in met je owner token. Tip: "Zet op beginscherm" voor een snelkoppeling.
+
+Belangrijk:
+- Gebruik **nooit** `tailscale funnel`: dat zet AURIX op het open internet.
+- Werkt alleen als je laptop aan staat en niet slaapt. Daarvoor is later het "altijd aan"-toestel.
+- Stoppen met delen: `tailscale serve --https=443 off`.
 
 ## Problemen
 

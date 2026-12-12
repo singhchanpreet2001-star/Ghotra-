@@ -2,6 +2,15 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.11.0] – 2026-12-12 — Off-site backups, health panel, Tailscale (M5 part 1)
+
+### Added
+- **Encrypted off-site backups**: with `AURIX_OFFSITE_DIR` (e.g. a folder in OneDrive or Google Drive) and `AURIX_BACKUP_KEY`, every backup is also written there encrypted (AES-256-GCM, `.aurix` file). Right after, AURIX decrypts the copy in a temporary folder and checks it (zip readable, database integrity check), so you know it can be restored. The cloud cannot read the files. Newest 14 kept (`AURIX_OFFSITE_KEEP`).
+- `python -m aurix.security.vault new-key --save` makes the key and writes it into `.env`; `python -m aurix.backup offsite` makes and checks a copy now; `python -m aurix.backup restore <file.aurix> --yes` restores an encrypted copy.
+- **Health panel** (Systeem): disk space, age of the last backup and of the last checked off-site copy, uptime, machine, database size. `GET /api/health/details`.
+- Installation guide: "AURIX op je gsm (Tailscale)" and "Back-ups buitenshuis".
+- New dependency: `cryptography`.
+
 ## [0.10.0] – 2026-12-12 — Webhooks, MCP servers, conversation summaries (M4 part 3, M4 complete)
 
 ### Added

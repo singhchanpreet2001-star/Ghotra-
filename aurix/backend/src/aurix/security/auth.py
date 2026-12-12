@@ -92,17 +92,22 @@ def check_setup() -> int:
     return 1
 
 
-def save_digest(env_path: Path, digest: str) -> None:
-    """Write AURIX_OWNER_TOKEN_SHA256 into .env, replacing an existing line and keeping everything else."""
+def save_line(env_path: Path, name: str, value: str) -> None:
+    """Write NAME=value into .env, replacing an existing line and keeping everything else."""
     lines = env_path.read_text(encoding="utf-8-sig").splitlines() if env_path.exists() else []
-    line = f"AURIX_OWNER_TOKEN_SHA256={digest}"
+    line = f"{name}={value}"
     for i, current in enumerate(lines):
-        if current.strip().startswith("AURIX_OWNER_TOKEN_SHA256="):
+        if current.strip().startswith(f"{name}="):
             lines[i] = line
             break
     else:
         lines.insert(0, line)
     env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def save_digest(env_path: Path, digest: str) -> None:
+    """Write AURIX_OWNER_TOKEN_SHA256 into .env, replacing an existing line and keeping everything else."""
+    save_line(env_path, "AURIX_OWNER_TOKEN_SHA256", digest)
 
 
 def _cli() -> None:

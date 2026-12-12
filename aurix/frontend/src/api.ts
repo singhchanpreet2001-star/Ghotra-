@@ -334,12 +334,34 @@ export interface BackupStatus {
   last_at: string | null;
   last_error: string | null;
   running: boolean;
+  offsite_dir: string | null;
+  offsite_at: string | null;
+  offsite_file: string | null;
+  offsite_error: string | null;
+}
+
+export interface HealthDetails {
+  version: string;
+  started_at: string;
+  uptime_hours: number;
+  host: string;
+  os: string;
+  python: string;
+  data_dir: string;
+  disk_free_gb: number;
+  disk_total_gb: number;
+  database_mb: number | null;
+  checks: { id: string; state: "ok" | "warn" | "bad"; text: string }[];
 }
 
 export interface BackupList extends BackupStatus {
   interval_hours: number;
   keep: number;
   backups: { name: string; bytes: number; created_at: string }[];
+  offsite_configured: boolean;
+  key_configured: boolean;
+  offsite_keep: number;
+  offsite: { name: string; bytes: number; created_at: string }[];
 }
 
 export interface ToolInfo {
@@ -522,6 +544,7 @@ export const api = {
   notifications: (unread = false) =>
     call<{ unread: number; items: AppNotification[] }>("GET", `/api/notifications${unread ? "?unread=true" : ""}`),
   readNotifications: (ids?: string[]) => call<{ marked: number }>("POST", "/api/notifications/read", { ids: ids ?? null }),
+  health: () => call<HealthDetails>("GET", "/api/health/details"),
   backupNow: () => call<{ name: string; bytes: number }>("POST", "/api/backups"),
   audit: () => call<{ chain: ChainStatus; events: AuditEvent[] }>("GET", "/api/audit"),
 };

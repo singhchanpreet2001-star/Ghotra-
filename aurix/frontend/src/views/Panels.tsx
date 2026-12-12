@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Core } from "./Core";
-import { api, type Approval, type AuditEvent, type BackupList, type VoiceStatus, type ChainStatus, type MemoryItem, type SystemStatus, type ToolInfo } from "../api";
+import { api, type Approval, type AuditEvent, type BackupList, type HealthDetails, type VoiceStatus, type ChainStatus, type MemoryItem, type SystemStatus, type ToolInfo } from "../api";
 import { ApprovalCard } from "./ApprovalCard";
 
 const fmt = (s: string | null) => (s ? new Date(s.endsWith("Z") || s.includes("+") ? s : s + "Z").toLocaleString() : "");
@@ -180,6 +180,7 @@ export function System({ status }: { status: SystemStatus | null }) {
           ))}
         </div>
       </div>
+      <Health />
       <Voice />
       <Backups />
       <h2>Hulpmiddelen van AURIX</h2>
@@ -197,6 +198,42 @@ export function System({ status }: { status: SystemStatus | null }) {
       </table>
       <p className="muted small">AURIX Core {status.version} · {status.env}</p>
     </div>
+  );
+}
+
+const CHECK_NL: Record<string, string> = { disk: "Schijfruimte", backup: "Back-up", offsite: "Buitenshuis" };
+
+function Health() {
+  const [h, setH] = useState<HealthDetails | null>(null);
+  useEffect(() => {
+    const load = () => api.health().then(setH).catch(() => {});
+    load();
+    const t = setInterval(load, 30_000);
+    return () => clearInterval(t);
+  }, []);
+  if (!h) return null;
+  const up = h.uptime_hours < 48 ? `${h.uptime_hours.toFixed(1)} u` : `${(h.uptime_hours / 24).toFixed(1)} dagen`;
+  return (
+    <>
+      <h2>Gezondheid</h2>
+      <div className="cards">
+        <div className="card">
+          {h.checks.map((c) => (
+            <p key={c.id}>
+              <span className={`dot ${c.state === "ok" ? "on" : c.state === "warn" ? "warn" : "bad"}`} /> {CHECK_NL[c.id] ?? c.id}{" "}
+              <span className="muted">— {c.text}</span>
+            </p>
+          ))}
+        </div>
+        <div className="card">
+          <p>Draait al {up} op <strong>{h.host}</strong></p>
+          <p className="muted small">{h.os} · Python {h.python}</p>
+          <p className="muted small">
+            Database {h.database_mb ?? "?"} MB · schijf {h.disk_free_gb} / {h.disk_total_gb} GB vrij
+          </p>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -240,6 +277,26 @@ function Backups() {
           ))}
           {data.backups.length === 0 && <li className="muted">No backups yet.</li>}
         </ul>
+        <h3>Buitenshuis (versleuteld)</h3>
+        {!data.offsite_configured ? (
+          <p className="warn small">
+            Nog niet ingesteld. Zet <code>AURIX_OFFSITE_DIR</code> (bv. een map in OneDrive) en <code>AURIX_BACKUP_KEY</code>{" "}
+            in .env — zie de installatiegids, “Back-ups buitenshuis”.
+          </p>
+        ) : !data.key_configured ? (
+          <p className="error small">AURIX_BACKUP_KEY ontbreekt: zonder sleutel wordt er niets buitenshuis gezet.</p>
+        ) : (
+          <>
+            <p className={data.offsite_error ? "error small" : "ok small"}>
+              {data.offsite_error
+                ? `Laatste kopie mislukt: ${data.offsite_error}`
+                : data.offsite_at
+                  ? `Laatste kopie versleuteld en gecontroleerd (proefherstel): ${new Date(data.offsite_at).toLocaleString("nl-BE")}`
+                  : "Nog geen kopie: komt bij de volgende back-up."}
+            </p>
+            <p className="muted small">Map: {data.offsite_dir} · {data.offsite.length} kopieën (max. {data.offsite_keep})</p>
+          </>
+        )}
         <button className="primary" disabled={busy} onClick={now}>{busy ? "Bezig met back-up…" : "Nu een back-up maken"}</button>
         {error && <p className="error">{error}</p>}
         <p className="muted small">

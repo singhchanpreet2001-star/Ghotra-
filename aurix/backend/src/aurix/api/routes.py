@@ -23,7 +23,7 @@ from aurix.automation.monitors import MonitorError, monitor_to_dict
 from aurix.automation.schedule import ScheduleError, validate
 from aurix.automation.scheduler import job_to_dict, notification_to_dict
 from aurix.automation.webhooks import WebhookError, hook_to_dict
-from aurix.backup import list_backups
+from aurix.backup import list_backups, list_offsite, sqlite_path
 from aurix.core.orchestrator import (
     BudgetExceeded,
     ConversationBusy,
@@ -63,6 +63,66 @@ def _errors(e: Exception) -> HTTPException:
 @router.get("/health")
 async def health(request: Request) -> dict[str, Any]:
     return {"status": "ok", "version": __version__}
+
+
+@owner.get("/health/details")
+async def health_details(request: Request) -> dict[str, Any]:
+    """What the health panel shows: is the machine fine, are the backups fresh and checked."""
+    import platform
+    import shutil
+    import time
+
+    st = request.app.state
+    s = st.settings
+    db_file = sqlite_path(s.database_url)
+    data_dir = (db_file.parent if db_file else s.backup_dir).resolve()
+    data_dir.mkdir(parents=True, exist_ok=True)
+    disk = shutil.disk_usage(data_dir)
+    now = datetime.now(UTC)
+
+    def age_h(iso: str | None) -> float | None:
+        if not iso:
+            return None
+        return round((now - datetime.fromisoformat(iso)).total_seconds() / 3600, 1)
+
+    b = st.backups.status
+    checks = []
+    free_gb = disk.free / 1e9
+    checks.append(("disk", "ok" if free_gb >= 5 else "warn" if free_gb >= 1 else "bad", f"{free_gb:.1f} GB vrij"))
+    local_age = age_h(b.last_at)
+    if not s.backup_enabled:
+        checks.append(("backup", "warn", "automatische back-ups staan uit"))
+    elif local_age is None or local_age > s.backup_interval_hours * 2 + 1:
+        checks.append(("backup", "warn", "geen recente back-up"))
+    else:
+        checks.append(("backup", "ok", f"laatste back-up {local_age} u geleden"))
+    if s.offsite_dir is None:
+        checks.append(("offsite", "warn", "nog geen back-up buitenshuis ingesteld"))
+    elif b.offsite_error:
+        checks.append(("offsite", "bad", b.offsite_error))
+    else:
+        oa = age_h(b.offsite_at)
+        good = oa is not None and oa <= s.backup_interval_hours * 2 + 1
+        checks.append(
+            (
+                "offsite",
+                "ok" if good else "warn",
+                f"versleuteld + gecontroleerd {oa} u geleden" if oa is not None else "nog geen kopie",
+            )
+        )
+    return {
+        "version": __version__,
+        "started_at": st.started_at,
+        "uptime_hours": round((time.time() - st.started_monotonic) / 3600, 2),
+        "host": platform.node(),
+        "os": f"{platform.system()} {platform.release()}",
+        "python": platform.python_version(),
+        "data_dir": str(data_dir),
+        "disk_free_gb": round(free_gb, 1),
+        "disk_total_gb": round(disk.total / 1e9, 1),
+        "database_mb": round(db_file.stat().st_size / 1e6, 2) if db_file and db_file.exists() else None,
+        "checks": [{"id": i, "state": state, "text": text} for i, state, text in checks],
+    }
 
 
 @owner.get("/status")
@@ -955,6 +1015,13 @@ async def backups(request: Request) -> dict[str, Any]:
         **vars(st.backups.status),
         "interval_hours": st.settings.backup_interval_hours,
         "keep": st.settings.backup_keep,
+        "offsite_configured": st.settings.offsite_dir is not None,
+        "key_configured": bool(st.settings.backup_key and st.settings.backup_key.get_secret_value()),
+        "offsite_keep": st.settings.offsite_keep,
+        "offsite": [
+            {"name": p.name, "bytes": p.stat().st_size, "created_at": datetime.fromtimestamp(p.stat().st_mtime, UTC)}
+            for p in list_offsite(st.settings.offsite_dir)
+        ],
         "backups": [
             {
                 "name": p.name,
