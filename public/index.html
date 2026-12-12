@@ -74,7 +74,8 @@ async function start(){
  INFO=await api('/api/login');
  if(!INFO.ingesteld){toonLogin();$('lmsg').textContent='Stel eerst APP_WACHTWOORD in bij Vercel (zie handleiding).';return}
  if(!INFO.ingelogd)return toonLogin();
- ACCS=INFO.accounts;$('login').style.display='none';$('app').style.display='block';
+ ACCS=[...INFO.accounts,...(INFO.outlook||[])];
+ const q=new URLSearchParams(location.search).get('outlook');if(q){history.replaceState(null,'','/');setTimeout(()=>{if(!BEZIG)$('st').textContent=q},50);window._olmsg=q}$('login').style.display='none';$('app').style.display='block';
  await laad();controleer();
 }
 async function laad(){const d=await api('/api/mails');MAILS=d.mails;
@@ -107,7 +108,7 @@ function sluit(){$('pan').style.display='none';document.body.style.overflow=''}
 async function open_(id){
  toon('<p class="meta">Laden…</p>');
  const m=await api('/api/mails?id='+encodeURIComponent(id)),a=m.analyse||{};
- const link='https://mail.google.com/mail/u/?authuser='+encodeURIComponent(m.account)+'#all/'+BigInt(m.id).toString(16);
+ const link=m.bron==='outlook'?(m.webLink||'https://outlook.live.com/mail/0/'):'https://mail.google.com/mail/u/?authuser='+encodeURIComponent(m.account)+'#all/'+BigInt(m.id).toString(16);
  toon(`<span class="b ${a.urgentie||'normaal'}">${a.urgentie||'normaal'}</span> ${ACCS.length>1?`<span class="b x">${e(m.account)}</span>`:''}
  <h2>${e(a.titel||m.onderwerp)}</h2><div class="meta">${e(m.afzender)} · ${fdat(m.datum)}<br>Onderwerp: ${e(m.onderwerp)}</div>
  ${a.verdacht?`<div class="warn">⚠ Mogelijk verdachte mail (phishing). ${e(a.verdacht_reden)}<br>Klik niet op links en geef geen gegevens door.</div>`:''}
@@ -119,26 +120,29 @@ async function open_(id){
  ${a.belangrijke_gegevens?.length?`<h4>Belangrijke gegevens</h4><table>${a.belangrijke_gegevens.map(g=>`<tr><td>${e(g.label)}</td><td>${e(g.waarde)}</td></tr>`).join('')}</table>`:''}
  ${a.bijlagen?.length?`<h4>Bijlagen uitgelegd</h4>${a.bijlagen.map(b=>`<p><b>📎 ${e(b.naam)}</b><br>${e(b.uitleg)}</p>`).join('')}`:''}
  ${a.antwoord_nodig||a.voorstel_antwoord?`<h4>Voorstel van antwoord</h4><textarea id="antw">${e(a.voorstel_antwoord)}</textarea>
- <div class="rij"><button onclick="kopieer()">Kopiëren</button><button class="pri" onclick="concept('${m.id}')">Als concept in Gmail</button></div><div id="cmsg" class="meta"></div>`:''}
+ <div class="rij"><button onclick="kopieer()">Kopiëren</button><button class="pri" onclick="concept('${m.id}')">Als concept in ${m.bron==='outlook'?'Outlook':'Gmail'}</button></div><div id="cmsg" class="meta"></div>`:''}
  <h4>Vraag iets over deze mail</h4><div id="qas">${(m.vragen||[]).map(v=>`<div class="qa"><b>${e(v.vraag)}</b>${e(v.antwoord)}</div>`).join('')}</div>
  <div class="rij"><input id="vr" placeholder="bv. Ben ik gedekt bij waterschade?" onkeydown="if(event.key==='Enter')vraag('${m.id}')"><button class="pri" onclick="vraag('${m.id}')">Vraag</button></div>
  <h4>Acties</h4><div class="rij">
  ${m.status==='afgehandeld'?`<button onclick="mark('${m.id}','open')">Terug naar 'te doen'</button>`:`<button class="pri" onclick="mark('${m.id}','afgehandeld')">✓ Afgehandeld</button>`}
- <a href="${link}" target="_blank" rel="noopener"><button>Open in Gmail</button></a><button onclick="her('${m.id}')">Opnieuw analyseren</button></div>
+ <a href="${link}" target="_blank" rel="noopener"><button>Open in ${m.bron==='outlook'?'Outlook':'Gmail'}</button></a><button onclick="her('${m.id}')">Opnieuw analyseren</button></div>
  <h4>Originele tekst</h4><details><summary>Toon</summary><div class="orig">${e(m.tekst)}</div></details>`);
 }
 function kopieer(){navigator.clipboard.writeText($('antw').value);$('cmsg').textContent='Gekopieerd.'}
-async function concept(id){$('cmsg').textContent='Bezig…';try{await api('/api/actie',{type:'concept',id,tekst:$('antw').value});$('cmsg').textContent='✓ Staat bij Concepten in Gmail. Nalezen en zelf verzenden.'}catch(x){$('cmsg').textContent='Fout: '+x.message}}
+async function concept(id){$('cmsg').textContent='Bezig…';try{await api('/api/actie',{type:'concept',id,tekst:$('antw').value});$('cmsg').textContent='✓ Staat bij je concepten. Nalezen en zelf verzenden.'}catch(x){$('cmsg').textContent='Fout: '+x.message}}
 async function vraag(id){const v=$('vr').value.trim();if(!v)return;$('vr').value='';const d=document.createElement('div');d.className='qa';d.innerHTML=`<b>${e(v)}</b><i class="meta">Even denken…</i>`;$('qas').appendChild(d);
  try{const r=await api('/api/actie',{type:'vraag',id,vraag:v});d.innerHTML=`<b>${e(v)}</b>${e(r.antwoord)}`}catch(x){d.innerHTML=`<b>${e(v)}</b><span style="color:var(--red)">${e(x.message)}</span>`}}
 async function mark(id,status){await api('/api/actie',{type:'markeer',id,status});sluit();laad()}
 async function her(id){toon('<p class="meta">Opnieuw analyseren… (kan even duren)</p>');try{await api('/api/actie',{type:'heranalyse',id});await laad();open_(id)}catch(x){toon('<p>Fout: '+e(x.message)+'</p>')}}
 function info(){toon(`<h2>Instellingen</h2>
- <h4>Gekoppelde Gmail-adressen</h4>${ACCS.length?ACCS.map(a=>`<p>✓ ${e(a)}</p>`).join(''):'<p class="warn">Nog geen Gmail ingesteld.</p>'}
+ <h4>Gmail</h4>${INFO.accounts.length?INFO.accounts.map(a=>`<p>✓ ${e(a)}</p>`).join(''):'<p class="meta">Nog geen Gmail ingesteld.</p>'}
+ <h4>Outlook / Hotmail</h4>${(INFO.outlook||[]).map(a=>`<div class="rij" style="align-items:center"><span style="flex:1">✓ ${e(a)}</span><button onclick="olWeg('${e(a)}')">Ontkoppel</button></div>`).join('')}
+ ${INFO.ms_ok?'<div class="rij"><button class="pri" onclick="location.href=\'/api/outlook\'">＋ Outlook-account koppelen</button></div>':'<p class="meta">Outlook koppelen kan zodra MS_CLIENT_ID en MS_CLIENT_SECRET in Vercel staan.</p>'}
  <h4>Model</h4><p>${e(INFO.model)}</p>
  <p class="meta">Adressen, wachtwoorden en model wijzig je in Vercel bij Settings → Environment Variables (zie handleiding). Daarna opnieuw deployen.</p>
  <h4>Op je beginscherm zetten</h4><p class="meta">iPhone: Safari → Deel-knop → "Zet op beginscherm".<br>Android: Chrome → ⋮ → "Toevoegen aan startscherm".</p>
  <div class="rij"><button onclick="uitloggen()">Uitloggen</button></div>`)}
+async function olWeg(a){if(!confirm('Outlook '+a+' ontkoppelen?'))return;await api('/api/outlook',{adres:a});INFO=await api('/api/login');ACCS=[...INFO.accounts,...(INFO.outlook||[])];info()}
 async function uitloggen(){await api('/api/login',null,'DELETE');toonLogin()}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('app').style.display==='block')controleer()});
 start().catch(x=>{toonLogin();$('lmsg').textContent=x.message});

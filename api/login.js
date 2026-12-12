@@ -1,4 +1,4 @@
-import { wachtwoordOk, loginCookie, ingelogd, env, accounts } from '../lib/core.js';
+import { wachtwoordOk, loginCookie, ingelogd, env, accounts, outlookAccounts, msOk } from '../lib/core.js';
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
@@ -7,6 +7,8 @@ export default async function handler(req, res) {
       ingelogd: ok,
       ingesteld: !!env('APP_WACHTWOORD'),
       accounts: ok ? accounts().map((a) => a.user) : [],
+      outlook: ok ? await outlookAccounts() : [],
+      ms_ok: ok ? msOk() : false,
       model: ok ? env('MODEL', env('ANTHROPIC_API_KEY') ? 'claude-sonnet-5-5' : 'anthropic/claude-sonnet-5.5 (via Vercel)') : '',
     });
   }
