@@ -97,6 +97,7 @@ def settings(tmp_path: Path) -> Settings:
         voice_enabled=False,
         backup_enabled=False,
         backup_dir=tmp_path / "backups",
+        scheduler_enabled=False,  # tests drive the scheduler by hand (Scheduler.tick)
         _env_file=None,
     )
 

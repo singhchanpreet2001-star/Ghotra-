@@ -13,6 +13,8 @@ from fastapi.staticfiles import StaticFiles
 
 from aurix import __version__
 from aurix.api.routes import router
+from aurix.automation.scheduler import Scheduler, TaskOutcome
+from aurix.automation.tools import automation_tools
 from aurix.backup import BackupScheduler
 from aurix.config import Settings, get_settings
 from aurix.core.orchestrator import Orchestrator
@@ -41,6 +43,7 @@ def build_registry(settings: Settings) -> ToolRegistry:
         *memory_tools,
         *make_workspace_tools(settings.workspace_dir),
         make_report_tool(settings.workspace_dir),
+        *automation_tools,
     ]:
         reg.register(tool)
     if settings.science_search_enabled:
@@ -88,6 +91,40 @@ async def voice_turn(app: FastAPI, text: str, language: str) -> VoiceReply:
     if result.reply is None and result.notice:
         return VoiceReply("", lang, notice="error")
     return VoiceReply(result.reply or "", lang)
+
+
+async def run_scheduled_task(app: FastAPI, job) -> TaskOutcome:
+    """A scheduled task runs as a normal turn in its own conversation: same tools, same approvals."""
+    from sqlalchemy import func, select
+
+    from aurix.core.orchestrator import BudgetExceeded
+    from aurix.db import UsageRecord
+
+    try:
+        r = await app.state.orchestrator.send(job.text, None, scheduled_task=job.title)
+    except BudgetExceeded as e:
+        return TaskOutcome("budget", None, str(e))
+    async with app.state.db.sessionmaker() as s:
+        usd = (
+            await s.execute(
+                select(func.coalesce(func.sum(UsageRecord.cost_usd), 0.0)).where(
+                    UsageRecord.conversation_id == r.conversation_id
+                )
+            )
+        ).scalar_one()
+    cost = float(usd) * app.state.settings.usd_to_eur
+    if r.state == "awaiting_approval":
+        return TaskOutcome("awaiting_approval", r.conversation_id, r.reply or "", cost)
+    if r.reply:
+        return TaskOutcome("done", r.conversation_id, r.reply, cost)
+    return TaskOutcome("error", r.conversation_id, r.notice or "no answer", cost)
+
+
+async def announce(app: FastAPI, text: str, language: str, fallback: str) -> bool:
+    """Say something on the laptop (reminders, finished tasks) when the voice is ready and allowed to."""
+    if not app.state.settings.reminders_speak:
+        return False
+    return await app.state.listener.announce(text, language, fallback)
 
 
 def create_app(
@@ -168,7 +205,20 @@ def create_app(
                     logging.getLogger("aurix").warning("voice listener could not start: %s", e)
 
         voice_task = asyncio.create_task(autostart_listener())
+
+        scheduler = Scheduler(
+            db,
+            settings.timezone,
+            run_task=lambda job: run_scheduled_task(app, job),
+            announce=lambda text, lang, fallback: announce(app, text, lang, fallback),
+            catch_up_hours=settings.scheduler_catch_up_hours,
+            enabled=settings.scheduler_enabled,
+        )
+        app.state.scheduler = scheduler
+        app.state.orchestrator.services["scheduler"] = scheduler
+        scheduler.start()
         yield
+        await scheduler.stop()
         voice_task.cancel()
         await app.state.listener.stop()
         background.cancel()

@@ -149,8 +149,10 @@ only the recognised text enters the conversation (and from there, like any messa
 ### Agent network [next: M4]
 An agent = name + instructions + allowed tool subset + model tier + budget. The orchestrator delegates through a `delegate_to_agent` tool; the sub-agent runs its own bounded loop and returns a structured result. Agents share context only through explicit handoff payloads and shared memory, never through each other's transcripts. Approval rules are unchanged inside agents. First agents: Research, Personal Assistant, Quality Assurance; then Financial, Software Engineering, Business Strategy, Science, Security.
 
-### Automation engine [next: M4]
-PostgreSQL-backed scheduler (jobs table + async worker) for reminders, recurring reports and monitors. Triggers: time, webhook, and event (e.g. "new mail from X"). Each automation runs as a task with a fixed permission envelope set when it was created; L2/L3 steps queue approvals and notify the phone. n8n is deferred (ADR 0004).
+### Automation engine [M4 part 1 built: reminders, scheduled tasks, notifications — ADR 0007]
+Built (0.6.0): `automation/` with a `jobs` table (reminder | task, local-time schedule), a worker in Core that runs due jobs every 15 s (advancing `next_run` first: at most once per occurrence), Level-1 reminder tools and a Level-2 `task_schedule` tool, and a `notifications` table shown on the console's Planning page (badge, chime, desktop notification) and spoken through the voice listener. A task run is an ordinary orchestrator turn in its own conversation, so approvals and audit work as everywhere else.
+
+Planned (part 2): PostgreSQL-backed scheduler (jobs table + async worker) for reminders, recurring reports and monitors. Triggers: time, webhook, and event (e.g. "new mail from X"). Each automation runs as a task with a fixed permission envelope set when it was created; L2/L3 steps queue approvals and notify the phone. n8n is deferred (ADR 0004).
 
 ### Financial intelligence [later: M6]
 Read-only first: imported bank CSV/CODA statements, invoices, and the existing Ghotra TMS data via a read-only API key. Deterministic Python calculations (cash flow, forecasts, scenario models) with the model explaining, never computing in its head. Belgian tax research through World intelligence with mandatory citations and an "interpretation, verify with your accountant" label. No payment capability until explicitly designed and approved (L3).

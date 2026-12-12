@@ -109,7 +109,15 @@ async function playReply(r: TurnResult) {
   }
 }
 
-export function Conversation({ onChange, voiceReady }: { onChange: () => void; voiceReady?: boolean }) {
+export function Conversation({
+  onChange,
+  voiceReady,
+  openRequest,
+}: {
+  onChange: () => void;
+  voiceReady?: boolean;
+  openRequest?: { id: string; n: number } | null;
+}) {
   const [list, setList] = useState<ConversationSummary[]>([]);
   const [current, setCurrent] = useState<ConversationDetail | null>(null);
   const [input, setInput] = useState("");
@@ -136,6 +144,9 @@ export function Conversation({ onChange, voiceReady }: { onChange: () => void; v
   useEffect(() => {
     refreshList();
   }, [refreshList]);
+  useEffect(() => {
+    if (openRequest) open(openRequest.id).catch(() => setError("Dat gesprek bestaat niet meer."));
+  }, [openRequest, open]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [current, busy, live]);

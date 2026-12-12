@@ -53,6 +53,12 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 * A transcript is ordinary input: a TV or video saying "AURIX, …" is treated as a command. The approval gate is the control for anything consequential.
 * While AURIX speaks, short windows of the microphone are also transcribed (in memory) to hear "AURIX"/"stop". Interrupting only stops speech; it can never approve or start anything by itself. `/api/voice/state` and `/api/voice/stop` need the owner token like every other endpoint.
 
+## Reminders and scheduled tasks (M4)
+
+* Setting, listing and cancelling reminders is Level 1. Scheduling an AI task is Level 2: the approval card shows the instruction and the schedule. A run is an ordinary turn: any Level-2/3 action it wants waits for the owner; nothing is approved in advance.
+* Runs count toward the monthly budget and stop when it is reached; each run's cost is shown.
+* Every create, pause, delete and run is in the audit log (`job.*`). Reminder texts and task results are stored in the AURIX database like conversations.
+
 ## Known limitations (M1)
 
 * Single owner, single static bearer token. The console keeps it in `localStorage`; an XSS bug in the console would expose it. Mitigation now: no third-party scripts, no HTML rendering of model output (plain text only), localhost binding. Planned: passkeys + HttpOnly session cookies (M5).

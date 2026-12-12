@@ -71,6 +71,12 @@ SPOKEN_INSTRUCTION = (
     " sentences unless asked for more), and use plain sentences without lists, tables, headings or links."
 )
 
+TASK_INSTRUCTION = (
+    " This turn is a scheduled task the owner set up earlier; the owner is not watching now. Do the work, then"
+    " report the result concisely: it is shown as a notification and may be read aloud. Actions that need"
+    " approval will wait for the owner."
+)
+
 WEB_TOOL_VERSIONS = ("web_search_20260318", "web_fetch_20260318")
 
 
@@ -143,6 +149,8 @@ class Orchestrator:
         self.tools = tools
         self.settings = settings
         self.embeddings = embeddings
+        # extra capabilities handed to tools (e.g. the scheduler), set by the app at startup
+        self.services: dict[str, Any] = {}
         self._locks: dict[str, asyncio.Lock] = {}
 
     def memory(self, s: AsyncSession) -> MemoryService:
@@ -160,6 +168,7 @@ class Orchestrator:
         tier: str | None = None,
         emit: EventSink | None = None,
         spoken_language: str | None = None,
+        scheduled_task: str | None = None,
     ) -> TurnResult:
         """`spoken_language` (nl/en/pa) is set for voice turns: the speech recogniser's language, which beats a
         text guess on a short, imperfect transcript; the reply is then written to be read aloud."""
@@ -172,7 +181,7 @@ class Orchestrator:
                 if conv is None:
                     raise NotFound("conversation not found")
             else:
-                conv = Conversation(title=text[:60])
+                conv = Conversation(title=(f"⏰ {scheduled_task}" if scheduled_task else text)[:60])
                 s.add(conv)
                 await s.commit()
             cid = conv.id
@@ -197,6 +206,8 @@ class Orchestrator:
             instruction = reply_instruction(det)
             if spoken_language in LANGS:
                 instruction += SPOKEN_INSTRUCTION
+            if scheduled_task:
+                instruction += TASK_INSTRUCTION
             context = await self._turn_context(s, text, instruction)
             await self._append(s, conv, "system", [{"type": "text", "text": context}])
             await audit.record(
@@ -467,7 +478,7 @@ class Orchestrator:
     ) -> dict[str, Any]:
         tool = self.tools.get(name)
         async with self.db.sessionmaker() as ts:
-            ctx = ToolContext(conversation_id, services={"memory": self.memory(ts)})
+            ctx = ToolContext(conversation_id, services={**self.services, "memory": self.memory(ts)})
             try:
                 output = await tool.handler(tool_input, ctx)
                 status, block = "done", {"type": "tool_result", "tool_use_id": tool_use_id, "content": output}

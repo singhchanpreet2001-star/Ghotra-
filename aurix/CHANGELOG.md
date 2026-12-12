@@ -2,6 +2,16 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.6.0] – 2026-12-12 — Milestone M4, part 1: reminders, scheduled tasks, notifications
+
+### Added
+- Reminders by voice, chat or console: "AURIX, herinner me morgen om 9 uur aan de factuur", once or repeating (hourly, daily, weekdays, weekly, monthly; every n). At the moment itself AURIX says it aloud and shows a notification. Local time, also across summer/winter time.
+- Scheduled AI tasks, e.g. a weekday morning briefing: approved once (Level 2), then each run is a normal AURIX turn in its own "⏰" conversation with the same tools and approvals; the result (with its cost) or an approval request arrives as a notification and is announced.
+- Missed runs while the laptop was off: done late within 6 hours, otherwise reported as "Gemist".
+- Planning page in the console: notifications with "Open gesprek", everything scheduled (run now, pause, delete), and a form to plan a reminder or task yourself; badge in the menu, chime and desktop notifications.
+- Tools `reminder_set`, `schedule_list`, `schedule_cancel` (Level 1) and `task_schedule` (Level 2). API: `/api/jobs`, `/api/notifications`. Settings: `AURIX_SCHEDULER_ENABLED`, `AURIX_SCHEDULER_CATCH_UP_HOURS`, `AURIX_REMINDERS_SPEAK`.
+- ADR 0007.
+
 ## [0.5.0] – 2026-12-12 — Milestone M3, part 2: better voice, interrupting, living core
 
 ### Added

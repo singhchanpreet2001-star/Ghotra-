@@ -94,6 +94,13 @@ class Settings(BaseSettings):
     voice_volume: float = 0.9
     # Interrupt AURIX by saying "AURIX" or "stop" while it speaks.
     voice_barge_in: bool = True
+
+    # Reminders and scheduled tasks (M4)
+    scheduler_enabled: bool = True
+    # A run missed while the laptop was off still happens if it is at most this many hours late.
+    scheduler_catch_up_hours: float = 6.0
+    # Say reminders (and "your task is done") aloud on the laptop when the voice is ready.
+    reminders_speak: bool = True
     max_audio_mb: int = 20
 
     # Sandboxed file workspace that file tools may touch. Nothing outside it is reachable.

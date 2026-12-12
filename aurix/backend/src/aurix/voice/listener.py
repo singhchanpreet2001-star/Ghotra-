@@ -166,6 +166,33 @@ class VoiceListener:
                     while not self._queue.empty():
                         self._queue.get_nowait()
 
+    async def announce(self, text: str, language: str, fallback: str | None = None) -> bool:
+        """Say something unprompted (a reminder). Waits up to a minute if AURIX is busy. Without a voice for the
+        language, `fallback` (Dutch) is said instead, if given. False if nothing could be said."""
+        lang = language
+        if not self.voice.can_speak(language):
+            if not fallback or not self.voice.can_speak("nl"):
+                return False
+            text, lang = fallback, "nl"
+        for _ in range(120):
+            if self.status.phase not in ("thinking", "speaking"):
+                break
+            await asyncio.sleep(0.5)
+        out = await self.voice.synthesize(text, lang)
+        if not out:
+            return False
+        self._speaking_text, self._speaking_lang = text, lang
+        try:
+            await self._speak_audio(*out)
+        except Exception as e:
+            log.warning("voice: could not speak announcement: %s", e)
+            return False
+        finally:
+            self._speaking_text = ""
+        if self.status.listening:
+            self._open_until = time.monotonic() + self.follow_up_seconds  # "AURIX, snooze …" needs no wake word
+        return True
+
     def output_level(self) -> float:
         """Loudness (0..1) of what AURIX is saying right now, for the console's animation."""
         if self._playing is None:

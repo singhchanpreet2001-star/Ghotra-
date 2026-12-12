@@ -179,6 +179,14 @@ De eerste keer dat AURIX start met spraak, downloadt het de spraakmodellen (onge
 
 Hoort AURIX je niet? Kijk in Windows bij **Instellingen → Systeem → Geluid** welke microfoon de standaard is, en of **Privacy en beveiliging → Microfoon** toegang voor apps aan staat.
 
+## Planning: herinneringen en taken
+
+- **Herinnering:** zeg of typ bijvoorbeeld "AURIX, herinner me morgen om 9 uur aan de factuur" of "elke maandag om 8 uur aan de vergadering". Op dat moment zegt AURIX het hardop en zie je een melding.
+- **AI-taak:** bijvoorbeeld "Geef me elke werkdag om 7 uur een briefing met het weer in Antwerpen". Dit vraagt één keer je goedkeuring, omdat AURIX dan zelfstandig werkt en het geld kost. Het resultaat komt als melding; klik **Open gesprek** om alles te zien.
+- Pagina **Planning**: je meldingen (🔔 teller in het menu), alles wat gepland is (▶ nu uitvoeren, ⏸ pauzeren, 🗑 verwijderen) en een formulier om zelf iets te plannen.
+- Klik op **Bureaubladmeldingen aanzetten** en kies **Toestaan**: dan zie je herinneringen ook als de browser op de achtergrond staat.
+- Let op: AURIX kan je alleen herinneren als `aurix-server` draait. Stond je laptop uit, dan komt een herinnering tot 6 uur later nog door; daarna zie je "Gemist".
+
 ## Back-ups
 
 AURIX maakt elke 24 uur zelf een back-up van al je gegevens (gesprekken, geheugen, documenten, rapporten) in `aurix\backend\data\backups`. De 7 nieuwste blijven bewaard. Op de pagina **System** zie je ze, en met **Back up now** maak je er meteen een.

@@ -6,7 +6,7 @@ This directory is self-contained. The rest of the repository (Ghotra Transport T
 
 ![The living AURIX core](docs/screenshots/m3-core.png)
 
-## What works today (v0.5.0, milestones M1, M2 and M3)
+## What works today (v0.6.0, milestones M1–M3 and M4 part 1)
 
 | Capability | State |
 |---|---|
@@ -23,8 +23,11 @@ This directory is self-contained. The rest of the repository (Ghotra Transport T
 | Document upload (PDF, Word, Excel, text) and research reports with sources | built |
 | Memory search by meaning (Dutch/English/Punjabi, local model) and automatic backups | built |
 | Voice: "AURIX, …" hands-free or push-to-talk; understands Dutch, English, Punjabi; speaks Dutch and English (local) | works (owner's laptop, 0.4.0) |
-| Voice: interrupt with "AURIX"/"stop" or ■ Stop; replies stay in the spoken language; own vocabulary | built (0.5.0; live test on your laptop) |
-| Living AURIX core: animated sphere that shows what AURIX is doing | built (0.5.0) |
+| Voice: interrupt with "AURIX"/"stop" or ■ Stop; replies stay in the spoken language; own vocabulary | works (0.5.0) |
+| Living AURIX core: animated sphere that shows what AURIX is doing | works (0.5.0) |
+| Reminders ("AURIX, herinner me morgen om 9 uur…"), once or repeating; spoken aloud + notification | built (0.6.0) |
+| Scheduled AI tasks (e.g. a weekday morning briefing), approved once; results as notifications | built (0.6.0) |
+| Notification center: Planning page, badge, chime, desktop notifications | built (0.6.0) |
 | Punjabi speech output, agents, automation, finance, smart home, code sandbox | **not built yet** — see [ROADMAP.md](ROADMAP.md) |
 
 ## Quick start (development, no Docker)

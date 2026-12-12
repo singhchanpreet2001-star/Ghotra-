@@ -460,3 +460,16 @@ def test_preferred_language_and_vocabulary() -> None:
     t = stt.transcribe(np.zeros(16000, np.float32), language="nl")
     assert t.text == "AURIX, bel Jan Peeters" and Model.kw["hotwords"] == "AURIX Jan Peeters"
     assert Model.kw["beam_size"] == 5
+
+
+async def test_announce_reminder_aloud() -> None:
+    voice, _, tts = _voice([])
+    played: list[int] = []
+    lis = VoiceListener(voice, lambda t, lang: None, play=lambda a, r: played.append(r))  # type: ignore[arg-type,return-value]
+    assert await lis.announce("Herinnering: bel de garage", "nl")
+    assert not await lis.announce("ਯਾਦ: ਫ਼ੋਨ", "pa")  # no Punjabi voice and no fallback: silent
+    assert await lis.announce("ਯਾਦ: ਫ਼ੋਨ", "pa", "Je hebt een herinnering. Kijk in de console.")
+    assert tts.spoken == [("nl", "Herinnering: bel de garage"), ("nl", "Je hebt een herinnering. Kijk in de console.")]
+    assert len(played) == 2
+    off = VoiceService("fake", {}, Path("."), enabled=False)
+    assert not await VoiceListener(off, lambda t, lang: None).announce("x", "nl")  # type: ignore[arg-type,return-value]

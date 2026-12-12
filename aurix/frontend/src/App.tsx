@@ -4,10 +4,13 @@ import { core, pollCore } from "./core";
 import { Conversation } from "./views/Conversation";
 import { Core } from "./views/Core";
 import { Approvals, Audit, Memory, System } from "./views/Panels";
+import { Planning } from "./views/Planning";
+import { watchNotifications } from "./notify";
 
-type View = "conversation" | "approvals" | "memory" | "audit" | "system";
+type View = "conversation" | "planning" | "approvals" | "memory" | "audit" | "system";
 const NAV: { id: View; label: string; icon: string }[] = [
   { id: "conversation", label: "Conversation", icon: "◉" },
+  { id: "planning", label: "Planning", icon: "◷" },
   { id: "approvals", label: "Approvals", icon: "◆" },
   { id: "memory", label: "Memory", icon: "◈" },
   { id: "audit", label: "Audit", icon: "▤" },
@@ -41,6 +44,11 @@ export default function App() {
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [openConv, setOpenConv] = useState<{ id: string; n: number } | null>(null);
+  const openConversation = (id: string) => {
+    setOpenConv((o) => ({ id, n: (o?.n ?? 0) + 1 }));
+    setView("conversation");
+  };
 
   const refresh = useCallback(() => {
     api
@@ -67,6 +75,7 @@ export default function App() {
     core.setVoiceReady(status?.voice?.state === "ready");
   }, [status]);
   useEffect(() => (authed ? pollCore() : undefined), [authed]);
+  useEffect(() => (authed ? watchNotifications(refresh) : undefined), [authed, refresh]);
 
   if (authed === false) return <Login onLogin={refresh} error={error} />;
   if (authed === null) return <div className="login"><div className="orb" aria-hidden />{error && <p className="error">{error}</p>}</div>;
@@ -80,6 +89,7 @@ export default function App() {
             <span className="icon">{n.icon}</span>
             {n.label}
             {n.id === "approvals" && !!status?.approvals_pending && <span className="badge">{status.approvals_pending}</span>}
+            {n.id === "planning" && !!status?.notifications_unread && <span className="badge info">{status.notifications_unread}</span>}
           </button>
         ))}
         <div className="rail-foot">
@@ -100,7 +110,10 @@ export default function App() {
         </div>
       </nav>
       <main>
-        {view === "conversation" && <Conversation onChange={refresh} voiceReady={status?.voice?.state === "ready"} />}
+        {view === "conversation" && (
+          <Conversation onChange={refresh} voiceReady={status?.voice?.state === "ready"} openRequest={openConv} />
+        )}
+        {view === "planning" && <Planning onChange={refresh} onOpenConversation={openConversation} />}
         {view === "approvals" && <Approvals onChange={refresh} />}
         {view === "memory" && <Memory />}
         {view === "audit" && <Audit />}

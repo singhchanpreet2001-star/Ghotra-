@@ -17,6 +17,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from aurix import __version__
+from aurix.automation.schedule import ScheduleError, validate
+from aurix.automation.scheduler import job_to_dict, notification_to_dict
 from aurix.backup import list_backups
 from aurix.core.orchestrator import (
     BudgetExceeded,
@@ -81,6 +83,7 @@ async def status(request: Request) -> dict[str, Any]:
             "spent_eur": round(spent_usd * st.settings.usd_to_eur, 4),
         },
         "approvals_pending": pending,
+        "notifications_unread": await st.scheduler.unread(),
         "semantic_memory": st.embeddings.status(),
         "voice": {**st.voice.status(), "listener": _listener_dict(st.listener)},
         "backups": vars(st.backups.status),
@@ -93,10 +96,19 @@ async def status(request: Request) -> dict[str, Any]:
             "world": "active (web search and fetch, scholarly search, documents, reports)"
             if st.settings.web_tools_enabled
             else "partly active (web tools disabled in settings; scholarly search, documents, reports)",
-            "automation": "not built (milestone M4)",
+            "automation": _automation_status(st.scheduler, st.settings),
             "smart_home": "not built (milestone M6)",
         },
     }
+
+
+def _automation_status(scheduler: Any, settings: Any) -> str:
+    if not scheduler.enabled:
+        return "off (AURIX_SCHEDULER_ENABLED=false)"
+    if scheduler.last_error:
+        return f"error: {scheduler.last_error}"
+    spoken = "spoken and " if settings.reminders_speak else ""
+    return f"active (reminders and scheduled tasks; results {spoken}shown as notifications)"
 
 
 def _voice_status(voice: Any, listener: Any) -> str:
@@ -566,6 +578,83 @@ async def voice_listen(body: ListenIn, request: Request) -> dict[str, Any]:
     async with st.db.sessionmaker() as s:
         await audit.record(s, "owner", "voice.listen.on" if body.on else "voice.listen.off", None, {})
     return _listener_dict(st.listener)
+
+
+# ------------------------------------------------------------------ planning: reminders, tasks, notifications
+
+
+class JobIn(BaseModel):
+    kind: Literal["reminder", "task"]
+    title: str = Field(default="", max_length=200)
+    text: str = Field(min_length=1, max_length=10_000)
+    start: str  # local time, YYYY-MM-DDTHH:MM
+    repeat: Literal["none", "hourly", "daily", "weekdays", "weekly", "monthly"] = "none"
+    every: int = Field(default=1, ge=1, le=366)
+    language: Literal["nl", "en", "pa"] = "nl"
+
+
+class JobPatch(BaseModel):
+    enabled: bool
+
+
+@owner.get("/jobs")
+async def list_jobs(request: Request, all: bool = False) -> list[dict[str, Any]]:
+    return [job_to_dict(j) for j in await request.app.state.scheduler.jobs(include_finished=all)]
+
+
+@owner.post("/jobs")
+async def create_job(body: JobIn, request: Request) -> dict[str, Any]:
+    """The owner creates a reminder or task directly in the console: that is the owner's own decision, so no
+    separate approval step (a task proposed by AURIX in a conversation needs one)."""
+    try:
+        sch = validate({"start": body.start, "repeat": body.repeat, "every": body.every})
+        job = await request.app.state.scheduler.create(
+            body.kind, body.title or body.text[:60], body.text, sch, body.language, created_by="owner"
+        )
+    except (ScheduleError, ValueError) as e:
+        raise HTTPException(400, str(e)) from e
+    return job_to_dict(job)
+
+
+@owner.patch("/jobs/{job_id}")
+async def patch_job(job_id: str, body: JobPatch, request: Request) -> dict[str, Any]:
+    job = await request.app.state.scheduler.set_enabled(job_id, body.enabled)
+    if job is None:
+        raise HTTPException(404, "not found")
+    return job_to_dict(job)
+
+
+@owner.delete("/jobs/{job_id}")
+async def delete_job(job_id: str, request: Request) -> dict[str, Any]:
+    if not await request.app.state.scheduler.delete(job_id):
+        raise HTTPException(404, "not found")
+    return {"deleted": job_id}
+
+
+@owner.post("/jobs/{job_id}/run")
+async def run_job(job_id: str, request: Request) -> dict[str, Any]:
+    """Run now, outside the schedule (the schedule itself is unchanged)."""
+    sched = request.app.state.scheduler
+    status = await sched.run(job_id)
+    if status == "missing":
+        raise HTTPException(404, "not found")
+    return {"status": status}
+
+
+@owner.get("/notifications")
+async def list_notifications(request: Request, unread: bool = False, limit: int = 50) -> dict[str, Any]:
+    sched = request.app.state.scheduler
+    items = await sched.notifications(limit=min(max(limit, 1), 200), unread_only=unread)
+    return {"unread": await sched.unread(), "items": [notification_to_dict(n) for n in items]}
+
+
+class ReadIn(BaseModel):
+    ids: list[str] | None = None  # None = all
+
+
+@owner.post("/notifications/read")
+async def read_notifications(body: ReadIn, request: Request) -> dict[str, Any]:
+    return {"marked": await request.app.state.scheduler.mark_read(body.ids)}
 
 
 # ------------------------------------------------------------------ backups

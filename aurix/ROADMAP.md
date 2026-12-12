@@ -54,6 +54,13 @@ Part 2 ✅ (0.5.0, 2026-12-12; after the owner's first live test: "does not alwa
 - **Exit test:** wake word false-accept rate measured over 24 h of background audio; end-to-end latency measured.
 
 ## M4 – Agents, tasks & automation
+Part 1 ✅ (0.6.0, 2026-12-12). Design: ADR 0007.
+- [x] Reminders by voice, chat or console: once or repeating (hourly, daily, weekdays, weekly, monthly), spoken aloud and shown as notifications; missed runs reported
+- [x] Scheduled AI tasks (approved once, Level 2): each run is a normal turn with the same tools and approvals; result, cost and approval requests as notifications
+- [x] Notification center: Planning page with badge, chime and desktop notifications
+- [ ] Part 2: agents (Research, Personal Assistant, QA), webhooks and event triggers, monitors, MCP client, conversation summaries into memory
+
+Original scope:
 - Long-running task records: objective, permission envelope, budget, progress log, cancel
 - Agent runtime + Research, Personal Assistant and QA agents
 - Scheduler (reminders, recurring reports, monitors), webhooks, notification center

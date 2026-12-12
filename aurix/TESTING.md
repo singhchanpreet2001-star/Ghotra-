@@ -18,7 +18,7 @@ AURIX_TEST_DATABASE_URL=postgresql+asyncpg://aurix:<pw>@127.0.0.1:5432/aurix_tes
 
 The suite uses `ScriptedProvider` (tests/conftest.py), a test double that returns queued model responses and records every request. It exists only in tests; the application never falls back to scripted answers.
 
-### What is covered (124 tests; two need real local models: AURIX_TEST_EMBEDDING_CACHE, AURIX_TEST_VOICE_CACHE)
+### What is covered (136 tests; two need real local models: AURIX_TEST_EMBEDDING_CACHE, AURIX_TEST_VOICE_CACHE)
 
 | Area | Tests |
 |---|---|
@@ -31,6 +31,7 @@ The suite uses `ScriptedProvider` (tests/conftest.py), a test double that return
 | Orchestrator (via HTTP) | plain turn; L1 tool; L2 pause → approve → execute; decline with note; parallel calls returned together in order; L3 phrase; cancel; budget guard (HTTP 402); LLM errors surfaced; loop bound; memory in context; routing visible/overridable; transcript ordering |
 | Anthropic adapter | request shape (effort, caching, refusal fallbacks, server tools, container), error translation, missing credentials, web search cost; a streamed response with web search fed through the real SDK (events, usage, container) |
 | Voice (M3) | wake word variants and non-matches (nl/en/pa); speakable text; WAV and browser webm/opus decoding; VAD segmentation; listener: wake + command + spoken reply, follow-up window, bare "AURIX" + beep, window expiry, approval notice, Punjabi reply without a voice; missing extra reported; API transcribe/speak/listen (limits, 409/503); one voice conversation with approvals announced and "busy" when an approval waits; real models (set `AURIX_TEST_VOICE_CACHE`): Piper speech → VAD → Whisper → wake word + command in Dutch and English, and "AURIX, stop" heard over AURIX's own voice while its echo alone never stops it |
+| Planning 0.6.0 | schedules: once, daily across daylight saving, weekdays, every 2 weeks, hourly, monthly on the 31st, validation, Dutch descriptions; reminder fires once, spoken and notified; repeating reminder moves on; missed run reported, late run within catch-up; task run → approval / result notifications with cost and conversation; past moment refused; reminder via chat (Level 1) and task via chat only after approval (Level 2); planning API (create, pause, run now, delete, notifications read, audit); reminders spoken, Punjabi falls back to a Dutch sentence |
 | Voice 0.5.0 | interruption words vs echo (nl/en/pa); barge-in stops speech, beeps, next question without wake word; echo and silence ignored; Stop via API; `/api/voice/state`; preferred language beats a hesitant English guess; own vocabulary and beam search passed to the recogniser; wake word restored from the first 1.5 s |
 | Semantic memory & backups (M2 part 2) | meaning-based search across languages (toy embedder), keyword fallback, backfill and re-index, corrections indexed, missing package reported, status; real model (set `AURIX_TEST_EMBEDDING_CACHE`): nl/en/Gurmukhi/Romanized Punjabi queries and an unrelated query; backup contents, restore with safety copy, pruning, zip-slip refusal, CLI, scheduler, API |
 | World / research (M2) | science search over mocked OpenAlex/arXiv (formatting, untrusted wrapper, partial failure); `report_save` never overwrites and refuses non-http links; text extraction from PDF/DOCX/XLSX; uploads (sanitised names, de-duplication, type and size limits, unreadable files removed); `pause_turn` resumed in the same container; sources per message; web tools switchable; SSE stream (text, tool steps, final result, errors, resumed approvals); additive schema upgrade of a 0.1.x database |
@@ -69,7 +70,10 @@ npm run build      # type-check + production build
 | 2026-12-12 | 0.5.0: Dutch recognition, 60 generated commands (3 voices, clean + noise) | small 41% / small beam 5 34% / large-v3-turbo 30% word errors; 2.4 / 2.7 / 11.8 s each (ADR 0006) |
 | 2026-12-12 | 0.5.0: barge-in on a simulated laptop (room echo of AURIX's voice + owner) | caught 8/8 with an intelligible voice; 0/39 false stops from AURIX's own voice (ADR 0006) |
 | 2026-12-12 | 0.5.0: console with Chromium: living core in all five states, Stop button appears while speaking and calls `/api/voice/stop`, no page errors | passed; screenshot `docs/screenshots/m3-core.png` |
-| 2026-12-12 | 0.5.0: interrupting on a real laptop microphone and speakers | **not verified here** (no audio device); live test on the laptop |
+| 2026-12-12 | 0.5.0: interrupting on a real laptop microphone and speakers | owner's laptop: works |
+| 2026-12-12 | 0.6.0: `pytest` | 134 passed, 2 skipped (the two real-model tests, without model caches) |
+| 2026-12-12 | 0.6.0: `aurix-server` + Chromium: reminder created on the Planning page for one minute later → fired on time, notification listed, badge 1, desktop notification shown; weekday task listed with its schedule; no page errors | passed; screenshot `docs/screenshots/m4-planning.png` |
+| 2026-12-12 | 0.6.0: reminder spoken on the laptop speakers; scheduled task with a real model | **not verified here** (no audio device; no API key in this environment); live test on the laptop |
 | 2026-12-11 | Owner's Windows laptop (Python 3.12, Node 26): install per docs/INSTALLATIE-WINDOWS.md, login, live chat with the Anthropic API | works after two fixes found here: chat crashed without a time zone database (added `tzdata`), and token/hash mix-ups (added `check` and `new-token --save`) |
 
 ## Manual acceptance checklist (run once a key is configured)
@@ -91,3 +95,5 @@ npm run build      # type-check + production build
 15. Say a Punjabi question after "AURIX" → it appears in Gurmukhi in the 🎙 conversation; AURIX says (in Dutch) the answer is in the console.
 16. Ask "AURIX, vertel iets over de geschiedenis van Antwerpen" and say "stop" (or "AURIX") while it speaks → it stops within about a second, beeps, and answers your next question without "AURIX". The core turns gold.
 17. Say a Dutch question → the reply is only in Dutch (no English repeat).
+18. Say "AURIX, herinner me over twee minuten om water te drinken" → after two minutes AURIX says "Herinnering: …", Planning shows the notification and the badge.
+19. Type "Geef me elke werkdag om 7 uur een korte briefing met het weer in Antwerpen" → approval card shows the schedule; approve → listed on Planning; ▶ runs it now → result notification with "Open gesprek".

@@ -122,12 +122,44 @@ export interface ChainStatus {
   reason?: string;
 }
 
+export type Repeat = "none" | "hourly" | "daily" | "weekdays" | "weekly" | "monthly";
+
+export interface Job {
+  id: string;
+  kind: "reminder" | "task";
+  title: string;
+  text: string;
+  language: string;
+  schedule: { start: string; repeat: Repeat; every: number };
+  when: string;
+  next_run: string | null;
+  enabled: boolean;
+  created_by: string;
+  runs: number;
+  last_run: string | null;
+  last_status: string | null;
+  last_conversation_id: string | null;
+  last_cost_eur: number | null;
+}
+
+export interface AppNotification {
+  id: string;
+  kind: "reminder" | "task" | "approval" | "system";
+  title: string;
+  body: string;
+  conversation_id: string | null;
+  job_id: string | null;
+  created_at: string;
+  read: boolean;
+}
+
 export interface SystemStatus {
   version: string;
   env: string;
   llm: { provider: string; configured: boolean; models: Record<Tier, string> };
   budget: { monthly_eur: number; spent_eur: number };
   approvals_pending: number;
+  notifications_unread?: number;
   audit: ChainStatus;
   subsystems: Record<string, string>;
   voice?: VoiceStatus;
@@ -317,6 +349,15 @@ export const api = {
     return res.blob();
   },
   backups: () => call<BackupList>("GET", "/api/backups"),
+  jobs: (all = false) => call<Job[]>("GET", `/api/jobs${all ? "?all=true" : ""}`),
+  createJob: (j: { kind: Job["kind"]; title?: string; text: string; start: string; repeat: Repeat; every?: number; language?: string }) =>
+    call<Job>("POST", "/api/jobs", j),
+  setJobEnabled: (id: string, enabled: boolean) => call<Job>("PATCH", `/api/jobs/${id}`, { enabled }),
+  deleteJob: (id: string) => call<unknown>("DELETE", `/api/jobs/${id}`),
+  runJob: (id: string) => call<{ status: string }>("POST", `/api/jobs/${id}/run`),
+  notifications: (unread = false) =>
+    call<{ unread: number; items: AppNotification[] }>("GET", `/api/notifications${unread ? "?unread=true" : ""}`),
+  readNotifications: (ids?: string[]) => call<{ marked: number }>("POST", "/api/notifications/read", { ids: ids ?? null }),
   backupNow: () => call<{ name: string; bytes: number }>("POST", "/api/backups"),
   audit: () => call<{ chain: ChainStatus; events: AuditEvent[] }>("GET", "/api/audit"),
 };

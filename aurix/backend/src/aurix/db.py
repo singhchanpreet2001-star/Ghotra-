@@ -129,6 +129,41 @@ class UsageRecord(Base):
     web_search_requests: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # added in 0.2.0
 
 
+class Job(Base):
+    """A reminder or a scheduled AI task (M4). See docs/adr/0007-scheduler.md."""
+
+    __tablename__ = "jobs"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    kind: Mapped[str] = mapped_column(String(16), index=True)  # reminder | task
+    title: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(Text)  # what to say (reminder) or the instruction (task)
+    language: Mapped[str] = mapped_column(String(8), default="nl")
+    # {"start": "2026-12-13T09:00" (local time), "repeat": none|hourly|daily|weekdays|weekly|monthly, "every": n}
+    schedule: Mapped[dict[str, Any]] = mapped_column(JSON)
+    next_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    enabled: Mapped[bool] = mapped_column(default=True, index=True)
+    created_by: Mapped[str] = mapped_column(String(64), default="owner")
+    runs: Mapped[int] = mapped_column(Integer, default=0)
+    last_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_status: Mapped[str | None] = mapped_column(String(32), nullable=True)  # done | awaiting_approval | ...
+    last_conversation_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    last_cost_eur: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    kind: Mapped[str] = mapped_column(String(16))  # reminder | task | approval | system
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text, default="")
+    conversation_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    job_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+
+
 def add_missing_columns(conn: Connection) -> list[str]:
     """Additive schema upgrade: ALTER TABLE ... ADD COLUMN for model columns an older database lacks.
 
