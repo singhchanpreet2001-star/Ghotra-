@@ -47,6 +47,11 @@ async def spent_this_month_usd(session: AsyncSession) -> float:
     return float((await session.execute(q)).scalar_one())
 
 
+async def conversation_cost_usd(session: AsyncSession, conversation_id: str) -> float:
+    q = select(func.coalesce(func.sum(UsageRecord.cost_usd), 0.0)).where(UsageRecord.conversation_id == conversation_id)
+    return float((await session.execute(q)).scalar_one())
+
+
 async def record_usage(
     session: AsyncSession, provider: str, model: str, usage: Usage, conversation_id: str | None
 ) -> UsageRecord:

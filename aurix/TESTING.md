@@ -77,6 +77,9 @@ npm run build      # type-check + production build
 | 2026-12-12 | 0.6.0: `aurix-server` + Chromium: reminder created on the Planning page for one minute later → fired on time, notification listed, badge 1, desktop notification shown; weekday task listed with its schedule; no page errors | passed; screenshot `docs/screenshots/m4-planning.png` |
 | 2026-12-12 | 0.7.0: console with a streaming demo model in Chromium (login, empty chat, typing, a reply being written, three-turn chat, System page): core in view in all, "Antwoordt…" while text streams, messages anchored at the bottom, no page errors | passed; screenshot `docs/screenshots/console-0.7.png` |
 | 2026-12-12 | 0.6.0: reminder spoken on the laptop speakers; scheduled task with a real model | **not verified here** (no audio device; no API key in this environment); live test on the laptop |
+| 2026-12-12 | 0.9.0: `pytest` (agents: tool subsets, budget stop, approval inside a run, stop while waiting and during a step, `agent_start` from chat, scheduled task by an agent, interrupted at startup; monitors: SSRF guard, change and word detection) | 155 passed, 2 skipped |
+| 2026-12-12 | 0.9.0: Chromium with a demo model: Agents pop-up, start a Onderzoeker run → live steps and text, badge and panel pulse, Stop → "gestopt", Open gesprek; two monitors listed, "nu controleren"; no page errors | passed; screenshot `docs/screenshots/agents-0.9.png` |
+| 2026-12-12 | 0.9.0: agent runs with a real model and real web pages | **not verified here** (no API key, no open internet); live test on the laptop |
 | 2026-12-11 | Owner's Windows laptop (Python 3.12, Node 26): install per docs/INSTALLATIE-WINDOWS.md, login, live chat with the Anthropic API | works after two fixes found here: chat crashed without a time zone database (added `tzdata`), and token/hash mix-ups (added `check` and `new-token --save`) |
 
 ## Manual acceptance checklist (run once a key is configured)

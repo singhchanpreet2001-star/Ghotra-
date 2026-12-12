@@ -2,6 +2,17 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.9.0] – 2026-12-12 — Agents and page monitors (M4 part 2)
+
+### Added
+- **Agents** (new button "Agents" at the top, and the "Agents & taken" panel): 🔎 Onderzoeker (researches a subject on the web and in scholarly sources, writes a report with sources), 🗂 Persoonlijke assistent (reminders, memory, weather, overviews) and ✅ Controleur (checks a text, report or claim against sources). Give an objective and a maximum budget; the agent works by itself in its own conversation.
+- Follow a run live: status (bezig / wacht op jou / klaar / gestopt / budget op), the steps it takes, the text being written, cost against budget; ■ Stop at any time; "Open gesprek" shows everything. A notification arrives when it is done.
+- Each agent only gets its own set of tools and its own budget per run; actions that need approval still wait for you; agents cannot start other agents. At most 2 at the same time (`AURIX_AGENTS_MAX_PARALLEL`), max €2 per run (`AURIX_AGENTS_MAX_BUDGET_EUR`).
+- From chat: "Laat de Onderzoeker uitzoeken…" (tool `agent_start`, Level 2) and `agent_runs`.
+- Scheduled tasks can be carried out by an agent (Planning form: "Uitgevoerd door").
+- **Bewaakte pagina's** (page monitors): AURIX checks a web page every few hours and notifies you when it changes (with the changed lines) or when a word appears (e.g. "op voorraad"). No AI cost. Tools `monitor_add` (Level 2), `monitor_list`, `monitor_remove`. Setting: `AURIX_MONITORS_ENABLED`.
+- API: `GET /api/agents`, `GET/POST /api/agents/runs`, `GET /api/agents/runs/{id}`, `POST /api/agents/runs/{id}/stop`, `GET/POST /api/monitors`, `POST /api/monitors/{id}/check`, `PATCH/DELETE /api/monitors/{id}`. Design: ADR 0008.
+
 ## [0.8.1] – 2026-12-12 — Smaller pop-ups, Belgium map in the weather panel, Europe
 
 ### Changed

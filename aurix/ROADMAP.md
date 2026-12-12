@@ -59,7 +59,8 @@ Part 1 ✅ (0.6.0, 2026-12-12). Design: ADR 0007.
 - [x] Scheduled AI tasks (approved once, Level 2): each run is a normal turn with the same tools and approvals; result, cost and approval requests as notifications
 - [x] Notification center: Planning page with badge, chime and desktop notifications
 - [x] Home screen / command center (0.8.0): panels for time, weather, system, planning, tasks and updates around the core, chat bar, pages as pop-ups, weather map of Belgium (Open-Meteo, `weather` tool)
-- [ ] Part 2: agents (Research, Personal Assistant, QA), webhooks and event triggers, monitors, MCP client, conversation summaries into memory
+- [x] Part 2 (0.9.0): agents Onderzoeker / Persoonlijke assistent / Controleur with own tool sets, per-run budget, live progress, stop, approvals; agents from chat and for scheduled tasks; page monitors (ADR 0008)
+- [ ] Part 3: webhooks and event triggers, MCP client (external tool sources, each tool a level), conversation summaries into memory
 
 Original scope:
 - Long-running task records: objective, permission envelope, budget, progress log, cancel

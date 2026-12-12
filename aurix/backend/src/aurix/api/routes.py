@@ -17,6 +17,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from aurix import __version__
+from aurix.agents.profiles import PROFILES
+from aurix.agents.service import AgentError, run_to_dict
+from aurix.automation.monitors import MonitorError, monitor_to_dict
 from aurix.automation.schedule import ScheduleError, validate
 from aurix.automation.scheduler import job_to_dict, notification_to_dict
 from aurix.backup import list_backups
@@ -99,6 +102,11 @@ async def status(request: Request) -> dict[str, Any]:
             if st.settings.web_tools_enabled
             else "partly active (web tools disabled in settings; scholarly search, documents, reports)",
             "automation": _automation_status(st.scheduler, st.settings),
+            "agents": f"active ({', '.join(p.name for p in PROFILES.values())}; at most "
+            f"{st.settings.agents_max_parallel} at once)",
+            "monitors": "active (web pages checked for changes, no AI cost)"
+            if st.monitors.enabled
+            else "off (AURIX_MONITORS_ENABLED=false)",
             "smart_home": "not built (milestone M6)",
         },
     }
@@ -593,6 +601,7 @@ class JobIn(BaseModel):
     repeat: Literal["none", "hourly", "daily", "weekdays", "weekly", "monthly"] = "none"
     every: int = Field(default=1, ge=1, le=366)
     language: Literal["nl", "en", "pa"] = "nl"
+    agent: Literal["research", "assistant", "qa"] | None = None
 
 
 class JobPatch(BaseModel):
@@ -611,7 +620,7 @@ async def create_job(body: JobIn, request: Request) -> dict[str, Any]:
     try:
         sch = validate({"start": body.start, "repeat": body.repeat, "every": body.every})
         job = await request.app.state.scheduler.create(
-            body.kind, body.title or body.text[:60], body.text, sch, body.language, created_by="owner"
+            body.kind, body.title or body.text[:60], body.text, sch, body.language, created_by="owner", agent=body.agent
         )
     except (ScheduleError, ValueError) as e:
         raise HTTPException(400, str(e)) from e
@@ -693,6 +702,8 @@ async def hud(request: Request) -> dict[str, Any]:
         "weather_error": weather_error,
         "upcoming": [job_to_dict(j) for j in jobs if j.next_run is not None][:4],
         "tasks": [job_to_dict(j) for j in jobs if j.kind == "task"][:6],
+        "agent_runs": [_run_brief(st.agents, r) for r in await st.agents.runs(limit=5)],
+        "monitors": len(await st.monitors.monitors()),
         "jobs_active": len(jobs),
         "notifications": [notification_to_dict(n) for n in notes],
         "notifications_unread": await sched.unread(),
@@ -733,6 +744,117 @@ async def weather_map(request: Request, region: str | None = None) -> dict[str, 
         error = "off" if wsvc is None or not wsvc.enabled else (wsvc.last_error or "unavailable")
         return {"region": info, "places": [], "error": error, "source": "Open-Meteo"}
     return {"region": info, "places": data, "error": None, "source": "Open-Meteo"}
+
+
+# ------------------------------------------------------------------ agents and monitors (M4 part 2)
+
+
+def _run_brief(agents: Any, r: Any) -> dict[str, Any]:
+    d = run_to_dict(r)
+    d["steps"] = d["steps"][-3:]
+    d["result"] = (d["result"] or "")[:300] or None
+    d["live"] = agents.live_text(r.id)[-200:]
+    return d
+
+
+@owner.get("/agents")
+async def agent_profiles(request: Request) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": p.id,
+            "name": p.name,
+            "icon": p.icon,
+            "description": p.description,
+            "budget_eur": p.budget_eur,
+            "max_steps": p.max_steps,
+        }
+        for p in PROFILES.values()
+    ]
+
+
+class AgentIn(BaseModel):
+    agent: Literal["research", "assistant", "qa"]
+    objective: str = Field(min_length=3, max_length=10_000)
+    budget_eur: float | None = Field(default=None, gt=0)
+    tier: Literal["fast", "standard", "deep"] | None = None
+
+
+@owner.post("/agents/runs")
+async def start_agent(body: AgentIn, request: Request) -> dict[str, Any]:
+    """The owner starts an agent in the console: their own decision, so no separate approval step."""
+    try:
+        run = await request.app.state.agents.start(body.agent, body.objective, body.budget_eur, body.tier)
+    except AgentError as e:
+        raise HTTPException(400, str(e)) from e
+    return run_to_dict(run)
+
+
+@owner.get("/agents/runs")
+async def agent_runs(request: Request, limit: int = 30) -> list[dict[str, Any]]:
+    agents = request.app.state.agents
+    runs = await agents.runs(limit=min(max(limit, 1), 100))
+    return [{**run_to_dict(r), "live": agents.live_text(r.id)[-400:]} for r in runs]
+
+
+@owner.get("/agents/runs/{run_id}")
+async def agent_run(run_id: str, request: Request) -> dict[str, Any]:
+    agents = request.app.state.agents
+    run = await agents.get(run_id)
+    if run is None:
+        raise HTTPException(404, "not found")
+    return {**run_to_dict(run), "live": agents.live_text(run_id)}
+
+
+@owner.post("/agents/runs/{run_id}/stop")
+async def stop_agent(run_id: str, request: Request) -> dict[str, Any]:
+    run = await request.app.state.agents.cancel(run_id)
+    if run is None:
+        raise HTTPException(404, "not found")
+    return run_to_dict(run)
+
+
+class MonitorIn(BaseModel):
+    title: str = Field(default="", max_length=200)
+    url: str = Field(min_length=8, max_length=2000)
+    every_hours: float = Field(default=6.0, ge=0.5, le=744)
+    watch_for: str | None = Field(default=None, max_length=200)
+
+
+@owner.get("/monitors")
+async def list_monitors(request: Request) -> list[dict[str, Any]]:
+    return [monitor_to_dict(m) for m in await request.app.state.monitors.monitors()]
+
+
+@owner.post("/monitors")
+async def create_monitor(body: MonitorIn, request: Request) -> dict[str, Any]:
+    try:
+        m = await request.app.state.monitors.create(body.title, body.url, body.every_hours, body.watch_for)
+    except MonitorError as e:
+        raise HTTPException(400, str(e)) from e
+    return monitor_to_dict(m)
+
+
+@owner.post("/monitors/{monitor_id}/check")
+async def check_monitor(monitor_id: str, request: Request) -> dict[str, Any]:
+    status = await request.app.state.monitors.check(monitor_id)
+    if status == "missing":
+        raise HTTPException(404, "not found")
+    return {"status": status}
+
+
+@owner.patch("/monitors/{monitor_id}")
+async def patch_monitor(monitor_id: str, body: JobPatch, request: Request) -> dict[str, Any]:
+    m = await request.app.state.monitors.set_enabled(monitor_id, body.enabled)
+    if m is None:
+        raise HTTPException(404, "not found")
+    return monitor_to_dict(m)
+
+
+@owner.delete("/monitors/{monitor_id}")
+async def delete_monitor(monitor_id: str, request: Request) -> dict[str, Any]:
+    if not await request.app.state.monitors.delete(monitor_id):
+        raise HTTPException(404, "not found")
+    return {"deleted": monitor_id}
 
 
 # ------------------------------------------------------------------ backups

@@ -83,3 +83,15 @@ function startOfDay(d: Date): number {
   c.setHours(0, 0, 0, 0);
   return c.getTime();
 }
+
+export const RUN_STATUS_NL: Record<string, string> = {
+  queued: "in de wachtrij",
+  running: "bezig",
+  awaiting_approval: "wacht op jou",
+  done: "klaar",
+  stopped: "gestopt",
+  budget: "budget op",
+  failed: "mislukt",
+  interrupted: "onderbroken",
+};
+export const ACTIVE_RUN = new Set(["queued", "running", "awaiting_approval"]);

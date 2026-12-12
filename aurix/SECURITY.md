@@ -65,6 +65,13 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 * The map's borders are bundled with the console (no map tiles or third-party scripts are loaded).
 * `GET /api/hud` and `GET /api/weather/map` need the owner token, like every other API call.
 
+## Agents and page monitors (0.9.0)
+
+* An agent run uses the same tool loop as chat: same permission levels, audit log and monthly budget. Each profile gets only an allow-list of tools (others are not offered and are refused if called); web access only where the profile needs it. No profile can start an agent (no recursion).
+* Each run has a step limit and a euro budget, checked before every model call; max budget per run `AURIX_AGENTS_MAX_BUDGET_EUR`, max parallel runs `AURIX_AGENTS_MAX_PARALLEL`. Level-2/3 actions inside a run wait for the owner. Starting an agent from chat is Level 2; the owner's own click in the console is the approval. Runs interrupted by a restart are not resumed automatically.
+* Web content an agent reads is untrusted input, as in chat: it can at most make the agent *propose* an action, which then needs approval.
+* Page monitors never call the model. Only http(s) URLs without credentials; localhost, internal names and private/reserved IP addresses are refused, also after DNS resolution and at each redirect (max 5); pages are capped at 2 MB; minimum interval 30 minutes. Adding a monitor from chat is Level 2. Page text is stored in the AURIX database only to compare.
+
 ## Known limitations (M1)
 
 * Single owner, single static bearer token. The console keeps it in `localStorage`; an XSS bug in the console would expose it. Mitigation now: no third-party scripts, no HTML rendering of model output (plain text only), localhost binding. Planned: passkeys + HttpOnly session cookies (M5).

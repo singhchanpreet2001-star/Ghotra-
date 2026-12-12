@@ -28,7 +28,7 @@ flowchart TB
     LANG[Language detection nl/en/pa<br/>built]
     PERM[Permission engine L1/L2/L3<br/>built]
     REG[Tool registry<br/>built]
-    AGENTS[Agent runtime<br/>next M4]
+    AGENTS[Agent runtime<br/>M4]
     SCHED[Scheduler & workflows<br/>next M4]
   end
 
@@ -146,8 +146,8 @@ While AURIX thinks or speaks the microphone is ignored. Push-to-talk and "read a
 service through `/api/voice/transcribe` and `/api/voice/speak`. Audio never leaves the machine and is not stored;
 only the recognised text enters the conversation (and from there, like any message, goes to the model provider).
 
-### Agent network [next: M4]
-An agent = name + instructions + allowed tool subset + model tier + budget. The orchestrator delegates through a `delegate_to_agent` tool; the sub-agent runs its own bounded loop and returns a structured result. Agents share context only through explicit handoff payloads and shared memory, never through each other's transcripts. Approval rules are unchanged inside agents. First agents: Research, Personal Assistant, Quality Assurance; then Financial, Software Engineering, Business Strategy, Science, Security.
+### Agent network [M4 part 2, 0.9.0 — ADR 0008]
+An agent = name + instructions + allowed tool subset + model tier + budget. Built: an agent run is its own conversation in the same orchestrator loop with an `AgentSpec` (instruction, tool allow-list, web on/off, step limit, euro budget, stop flag), managed by `agents/service.py` (queue, max parallel runs, progress log, notifications). It is started from the console, by the `agent_start` tool (Level 2) or by a scheduled task, and returns its result as the run record and a notification. Page monitors (`automation/monitors.py`) are deterministic, without the model. Agents share context only through explicit handoff payloads and shared memory, never through each other's transcripts. Approval rules are unchanged inside agents. First agents: Research, Personal Assistant, Quality Assurance; then Financial, Software Engineering, Business Strategy, Science, Security.
 
 ### Automation engine [M4 part 1 built: reminders, scheduled tasks, notifications — ADR 0007]
 Built (0.6.0): `automation/` with a `jobs` table (reminder | task, local-time schedule), a worker in Core that runs due jobs every 15 s (advancing `next_run` first: at most once per occurrence), Level-1 reminder tools and a Level-2 `task_schedule` tool, and a `notifications` table shown on the console's Planning page (badge, chime, desktop notification) and spoken through the voice listener. A task run is an ordinary orchestrator turn in its own conversation, so approvals and audit work as everywhere else.
@@ -204,4 +204,4 @@ aurix/
   Dockerfile, docker-compose.yml, .env.example
   README, ARCHITECTURE, ROADMAP, SECURITY, TESTING, CHANGELOG
 ```
-Planned additions: `voice/` (voice node, M3), `sandbox/` (runner image, M7), `backend/src/aurix/agents/`, `.../automation/`, `.../integrations/`.
+Planned additions: `voice/` (voice node, M3), `sandbox/` (runner image, M7), `.../integrations/`.

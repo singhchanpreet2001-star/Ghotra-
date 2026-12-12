@@ -1,10 +1,10 @@
 /** The widgets of the AURIX home screen around the core: time, weather, system, planning, agents & tasks, updates. */
 import type { ReactNode } from "react";
 import type { AppNotification, Hud, Job } from "../api";
-import { STATUS_NL, ago, relative } from "../hud";
+import { ACTIVE_RUN, RUN_STATUS_NL, STATUS_NL, ago, relative } from "../hud";
 import { MiniBelgium } from "./WeatherMap";
 
-export type HudView = "planning" | "approvals" | "memory" | "audit" | "system";
+export type HudView = "planning" | "agents" | "approvals" | "memory" | "audit" | "system";
 
 export const VOICE_NL: Record<string, string> = {
   off: "spraak uit",
@@ -155,11 +155,33 @@ export function PlanningWidget({ hud, now, go }: { hud: Hud | null; now: Date; g
 }
 
 export function AgentsWidget({ hud, go }: { hud: Hud | null; go: (v: HudView) => void }) {
+  const runs = hud?.agent_runs ?? [];
+  const active = runs.filter((r) => ACTIVE_RUN.has(r.status));
+  const recent = runs.filter((r) => !ACTIVE_RUN.has(r.status)).slice(0, Math.max(0, 2 - active.length));
   return (
-    <Widget title="Agents & taken" icon="◇" i={4} onClick={() => go("planning")} hint="Beheren">
+    <Widget title="Agents & taken" icon="◇" i={4} onClick={() => go("agents")} hint="Openen">
+      {active.length + recent.length > 0 && (
+        <ul className="cc-list">
+          {[...active, ...recent].map((r) => (
+            <li key={r.id} className={ACTIVE_RUN.has(r.status) ? "live" : ""}>
+              <span className="cc-li-main">
+                {r.icon} {r.title}
+              </span>
+              <em className={`run-st ${r.status}`}>{RUN_STATUS_NL[r.status] ?? r.status}</em>
+              <span className="cc-li-sub">
+                {ACTIVE_RUN.has(r.status)
+                  ? r.steps.length
+                    ? r.steps[r.steps.length - 1].text
+                    : "start…"
+                  : `${r.agent_name} · €${r.spent_eur.toFixed(3)}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {hud?.tasks.length ? (
         <ul className="cc-list">
-          {hud.tasks.map((t) => (
+          {hud.tasks.slice(0, 3).map((t) => (
             <li key={t.id}>
               <span className="cc-li-main">
                 <span className={`dot ${t.last_status === "error" ? "bad" : t.last_status === "awaiting_approval" ? "warn" : t.runs ? "on" : "off"}`} /> {t.title}
@@ -174,10 +196,14 @@ export function AgentsWidget({ hud, go }: { hud: Hud | null; go: (v: HudView) =>
           ))}
         </ul>
       ) : (
-        <p className="cc-sub">
-          Nog geen AI-taken. Vraag bv. “AURIX, vat elke ochtend om 7 uur het nieuws samen” — je keurt de taak eerst goed.
-        </p>
+        !runs.length && (
+          <p className="cc-sub">
+            Start een agent (🔎 Onderzoeker, 🗂 Assistent, ✅ Controleur) of vraag “AURIX, vat elke ochtend om 7 uur het
+            nieuws samen”.
+          </p>
+        )
       )}
+      {!!hud?.monitors && <p className="cc-sub">👁 {hud.monitors} bewaakte pagina{hud.monitors === 1 ? "" : "'s"}</p>}
       {!!hud?.approvals_pending && (
         <button className="cc-alert" onClick={(e) => (e.stopPropagation(), go("approvals"))}>
           ◆ {hud.approvals_pending} wacht{hud.approvals_pending === 1 ? "" : "en"} op jouw goedkeuring

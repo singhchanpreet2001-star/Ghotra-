@@ -140,6 +140,58 @@ export interface Job {
   last_status: string | null;
   last_conversation_id: string | null;
   last_cost_eur: number | null;
+  agent?: AgentId | null;
+}
+
+export type AgentId = "research" | "assistant" | "qa";
+
+export interface AgentProfile {
+  id: AgentId;
+  name: string;
+  icon: string;
+  description: string;
+  budget_eur: number;
+  max_steps: number;
+}
+
+export type RunStatus = "queued" | "running" | "awaiting_approval" | "done" | "stopped" | "budget" | "failed" | "interrupted";
+
+export interface AgentRun {
+  id: string;
+  agent: AgentId;
+  agent_name: string;
+  icon: string;
+  title: string;
+  objective: string;
+  status: RunStatus;
+  budget_eur: number;
+  spent_eur: number;
+  max_steps: number;
+  steps: { at: string; kind: string; text: string }[];
+  result: string | null;
+  notice: string | null;
+  conversation_id: string;
+  created_by: string;
+  job_id: string | null;
+  created_at: string;
+  finished_at: string | null;
+  live?: string;
+}
+
+export interface Monitor {
+  id: string;
+  title: string;
+  url: string;
+  every_hours: number;
+  watch_for: string | null;
+  enabled: boolean;
+  next_check: string | null;
+  last_check: string | null;
+  last_status: string | null;
+  last_error: string | null;
+  found: boolean;
+  changes: number;
+  last_change: string | null;
 }
 
 export interface AppNotification {
@@ -203,6 +255,8 @@ export interface Hud {
   weather_error: string | null;
   upcoming: Job[];
   tasks: Job[];
+  agent_runs: AgentRun[];
+  monitors: number;
   jobs_active: number;
   notifications: AppNotification[];
   notifications_unread: number;
@@ -413,7 +467,19 @@ export const api = {
   weatherMap: (region?: string) =>
     call<WeatherMap>("GET", `/api/weather/map${region ? `?region=${encodeURIComponent(region)}` : ""}`),
   jobs: (all = false) => call<Job[]>("GET", `/api/jobs${all ? "?all=true" : ""}`),
-  createJob: (j: { kind: Job["kind"]; title?: string; text: string; start: string; repeat: Repeat; every?: number; language?: string }) =>
+  agents: () => call<AgentProfile[]>("GET", "/api/agents"),
+  agentRuns: () => call<AgentRun[]>("GET", "/api/agents/runs"),
+  agentRun: (id: string) => call<AgentRun>("GET", `/api/agents/runs/${id}`),
+  startAgent: (agent: AgentId, objective: string, budget_eur?: number) =>
+    call<AgentRun>("POST", "/api/agents/runs", { agent, objective, budget_eur }),
+  stopAgent: (id: string) => call<AgentRun>("POST", `/api/agents/runs/${id}/stop`),
+  monitors: () => call<Monitor[]>("GET", "/api/monitors"),
+  createMonitor: (m: { title: string; url: string; every_hours: number; watch_for?: string | null }) =>
+    call<Monitor>("POST", "/api/monitors", m),
+  checkMonitor: (id: string) => call<{ status: string }>("POST", `/api/monitors/${id}/check`),
+  setMonitorEnabled: (id: string, enabled: boolean) => call<Monitor>("PATCH", `/api/monitors/${id}`, { enabled }),
+  deleteMonitor: (id: string) => call<unknown>("DELETE", `/api/monitors/${id}`),
+  createJob: (j: { kind: Job["kind"]; title?: string; text: string; start: string; repeat: Repeat; every?: number; language?: string; agent?: AgentId | null }) =>
     call<Job>("POST", "/api/jobs", j),
   setJobEnabled: (id: string, enabled: boolean) => call<Job>("PATCH", `/api/jobs/${id}`, { enabled }),
   deleteJob: (id: string) => call<unknown>("DELETE", `/api/jobs/${id}`),

@@ -12,7 +12,11 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from aurix import __version__
+from aurix.agents.service import AgentService
+from aurix.agents.tools import agent_tools
 from aurix.api.routes import router
+from aurix.automation.monitor_tools import monitor_tools
+from aurix.automation.monitors import MonitorService
 from aurix.automation.scheduler import Scheduler, TaskOutcome
 from aurix.automation.tools import automation_tools
 from aurix.backup import BackupScheduler
@@ -55,6 +59,8 @@ def build_registry(settings: Settings, weather: WeatherService | None = None) ->
         *make_workspace_tools(settings.workspace_dir),
         make_report_tool(settings.workspace_dir),
         *automation_tools,
+        *agent_tools,
+        *monitor_tools,
     ]:
         reg.register(tool)
     if settings.science_search_enabled:
@@ -110,9 +116,17 @@ async def run_scheduled_task(app: FastAPI, job) -> TaskOutcome:
     """A scheduled task runs as a normal turn in its own conversation: same tools, same approvals."""
     from sqlalchemy import func, select
 
+    from aurix.agents.service import AgentError
     from aurix.core.orchestrator import BudgetExceeded
     from aurix.db import UsageRecord
 
+    if job.agent:
+        try:
+            run = await app.state.agents.start(job.agent, job.text, created_by="scheduler", job_id=job.id, wait=True)
+        except AgentError as e:
+            return TaskOutcome("error", None, str(e))
+        out = {"done": "done", "awaiting_approval": "awaiting_approval", "budget": "budget"}.get(run.status, "error")
+        return TaskOutcome(out, run.conversation_id, run.result or run.notice or "", run.spent_eur)
     try:
         r = await app.state.orchestrator.send(job.text, None, scheduled_task=job.title)
     except BudgetExceeded as e:
@@ -230,8 +244,29 @@ def create_app(
         )
         app.state.scheduler = scheduler
         app.state.orchestrator.services["scheduler"] = scheduler
+
+        async def notify(kind: str, title: str, body: str, conversation_id: str | None = None) -> None:
+            await scheduler.notify(kind, title, body, conversation_id)
+
+        agents = AgentService(
+            db,
+            app.state.orchestrator,
+            settings.usd_to_eur,
+            notify,
+            max_parallel=settings.agents_max_parallel,
+            max_budget_eur=settings.agents_max_budget_eur,
+        )
+        await agents.recover()
+        app.state.agents = agents
+        app.state.orchestrator.services["agents"] = agents
+        monitors = MonitorService(db, lambda k, t, b: notify(k, t, b), enabled=settings.monitors_enabled)
+        app.state.monitors = monitors
+        app.state.orchestrator.services["monitors"] = monitors
         scheduler.start()
+        monitors.start()
         yield
+        await monitors.stop()
+        await agents.stop()
         await scheduler.stop()
         voice_task.cancel()
         await app.state.listener.stop()

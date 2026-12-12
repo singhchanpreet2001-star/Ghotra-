@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -25,7 +26,7 @@ from aurix.config import Settings
 from aurix.db import ApprovalRequest, Conversation, Database, Message, utcnow
 from aurix.language.detect import LANGS, Detection, detect_language, reply_instruction
 from aurix.llm.base import EventSink, LLMError, LLMProvider, LLMRequest
-from aurix.llm.costs import record_usage, spent_this_month_usd
+from aurix.llm.costs import conversation_cost_usd, record_usage, spent_this_month_usd
 from aurix.llm.router import Route, choose_route
 from aurix.memory.embeddings import EmbeddingService
 from aurix.memory.service import MemoryService
@@ -78,6 +79,20 @@ TASK_INSTRUCTION = (
 )
 
 WEB_TOOL_VERSIONS = ("web_search_20260318", "web_fetch_20260318")
+
+
+@dataclass
+class AgentSpec:
+    """Limits for a conversation that is an agent run (M4): its own instruction, a subset of the tools, a step
+    limit and a budget for this run alone. Looked up per conversation, so approvals resume under the same limits."""
+
+    name: str
+    instruction: str
+    tools: frozenset[str]
+    web: bool = True
+    max_steps: int = 12
+    budget_eur: float = 0.5
+    cancelled: Callable[[], bool] = lambda: False
 
 
 class BudgetExceeded(Exception):
@@ -151,6 +166,9 @@ class Orchestrator:
         self.embeddings = embeddings
         # extra capabilities handed to tools (e.g. the scheduler), set by the app at startup
         self.services: dict[str, Any] = {}
+        # agent runs (M4): conversation id -> limits; and a callback when a turn of any conversation ends
+        self.agent_lookup: Callable[[str], Awaitable[AgentSpec | None]] | None = None
+        self.on_turn_end: Callable[[TurnResult], Awaitable[None]] | None = None
         self._locks: dict[str, asyncio.Lock] = {}
 
     def memory(self, s: AsyncSession) -> MemoryService:
@@ -220,7 +238,7 @@ class Orchestrator:
             result = TurnResult(cid, "idle", language=det.language, route=asdict(route))
             if emit:
                 await emit({"type": "start", "conversation_id": cid, "language": det.language, "route": asdict(route)})
-            return await self._run(s, conv, route, result, emit)
+            return await self._ended(await self._run(s, conv, route, result, emit))
 
     async def decide(
         self,
@@ -259,6 +277,12 @@ class Orchestrator:
             if await self._pending(s, cid):
                 result.approvals = [approval_to_dict(a) for a in await self._pending(s, cid)]
                 return result
+            spec = await self._agent(cid)
+            if spec and spec.cancelled():
+                conv.state, conv.pending_turn = "idle", None
+                await s.commit()
+                result.state, result.notice = "idle", "Agent stopped by the owner."
+                return await self._ended(result)
             await self._check_budget(s)
             pending_turn = conv.pending_turn or {}
             route = Route(**pending_turn["route"])
@@ -269,7 +293,7 @@ class Orchestrator:
             await s.commit()
             if emit:
                 await emit({"type": "start", "conversation_id": cid, "language": conv.language, "route": result.route})
-            return await self._run(s, conv, route, result, emit)
+            return await self._ended(await self._run(s, conv, route, result, emit))
 
     async def cancel(self, conversation_id: str) -> TurnResult:
         """Cancel a paused turn: pending approvals are withdrawn and no further model call is made."""
@@ -301,9 +325,20 @@ class Orchestrator:
             await s.commit()
             await audit.record(s, "owner", "conversation.cancelled", conversation_id, {})
             result.notice = "Task cancelled."
-            return result
+            return await self._ended(result)
 
     # ------------------------------------------------------------------ internals
+
+    async def _agent(self, conversation_id: str) -> AgentSpec | None:
+        return await self.agent_lookup(conversation_id) if self.agent_lookup else None
+
+    async def _ended(self, result: TurnResult) -> TurnResult:
+        if self.on_turn_end:
+            try:
+                await self.on_turn_end(result)
+            except Exception:
+                log.exception("turn-end hook failed")
+        return result
 
     def server_tools(self) -> list[dict[str, Any]]:
         """Anthropic-executed web tools (search with dynamic filtering, page fetch), when enabled."""
@@ -334,15 +369,35 @@ class Orchestrator:
         await s.commit()
         result.state, result.approvals = "idle", []
         container: str | None = None  # server-tool container, reused within this turn
-        for _ in range(self.settings.max_tool_iterations):
+        spec = await self._agent(conv.id)
+        system, tool_defs, server_tools = SYSTEM_PROMPT, self.tools.api_definitions(), self.server_tools()
+        steps = self.settings.max_tool_iterations
+        if spec:
+            system = f"{SYSTEM_PROMPT}\n\n{spec.instruction}"
+            tool_defs = [t for t in tool_defs if t["name"] in spec.tools]
+            server_tools = server_tools if spec.web else []
+            steps = spec.max_steps
+        for _ in range(steps):
+            if spec:
+                if spec.cancelled():
+                    conv.state = "idle"
+                    await s.commit()
+                    result.notice = "Agent stopped by the owner."
+                    return result
+                spent = await conversation_cost_usd(s, conv.id) * self.settings.usd_to_eur
+                if spent >= spec.budget_eur:
+                    conv.state = "idle"
+                    await s.commit()
+                    result.notice = f"Budget of this agent run reached (EUR {spent:.2f} of {spec.budget_eur:.2f})."
+                    return result
             request = LLMRequest(
                 model=route.model,
-                system=SYSTEM_PROMPT,
+                system=system,
                 messages=await self._transcript(s, conv.id),
-                tools=self.tools.api_definitions(),
+                tools=tool_defs,
                 max_tokens=self.settings.max_output_tokens,
                 effort=route.effort,
-                server_tools=self.server_tools(),
+                server_tools=server_tools,
                 container=container,
             )
             try:
@@ -393,6 +448,8 @@ class Orchestrator:
             for tu in tool_uses:
                 tool = self.tools.get(tu["name"])
                 tool_input = tu.get("input") or {}
+                if tool is not None and spec and tool.name not in spec.tools:
+                    tool = None  # not one of this agent's tools
                 if tool is None:
                     done[tu["id"]] = _err(tu["id"], f"Unknown tool {tu['name']!r}.")
                     result.steps.append(Step(tu["name"], 0, tool_input, "error", "unknown tool"))
@@ -436,7 +493,7 @@ class Orchestrator:
 
         conv.state = "idle"
         await s.commit()
-        result.notice = f"Stopped after {self.settings.max_tool_iterations} tool steps without finishing."
+        result.notice = f"Stopped after {steps} tool steps without finishing."
         return result
 
     async def _complete_pending_turn(

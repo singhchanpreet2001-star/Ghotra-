@@ -86,6 +86,7 @@ def job_to_dict(j: Job) -> dict[str, Any]:
         "last_status": j.last_status,
         "last_conversation_id": j.last_conversation_id,
         "last_cost_eur": j.last_cost_eur,
+        "agent": j.agent,
         "created_at": _aware(j.created_at),
     }
 
@@ -160,6 +161,7 @@ class Scheduler:
         schedule: dict[str, Any],
         language: str = "nl",
         created_by: str = "owner",
+        agent: str | None = None,
     ) -> Job:
         if kind not in KINDS:
             raise ValueError(f"kind must be one of {KINDS}")
@@ -176,6 +178,7 @@ class Scheduler:
                 schedule=sch,
                 next_run=first,
                 created_by=created_by[:64],
+                agent=agent if kind == "task" else None,
             )
             s.add(job)
             await s.commit()

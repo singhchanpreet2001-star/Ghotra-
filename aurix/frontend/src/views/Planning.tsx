@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type AppNotification, type Job, type Repeat } from "../api";
+import { api, type AppNotification, type Job, type Repeat, type AgentId } from "../api";
 
 const ICON: Record<string, string> = { reminder: "⏰", task: "✓", approval: "◆", system: "!" };
 const REPEAT: { id: Repeat; label: string }[] = [
@@ -40,6 +40,7 @@ export function Planning({ onChange, onOpenConversation }: { onChange: () => voi
   const [title, setTitle] = useState("");
   const [start, setStart] = useState(() => localInput(60));
   const [repeat, setRepeat] = useState<Repeat>("none");
+  const [agent, setAgent] = useState<"" | AgentId>("");
   const [perm, setPerm] = useState(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
 
   const load = useCallback(() => {
@@ -67,7 +68,14 @@ export function Planning({ onChange, onOpenConversation }: { onChange: () => voi
   async function create(e: React.FormEvent) {
     e.preventDefault();
     await act(async () => {
-      await api.createJob({ kind, title: kind === "task" ? title : undefined, text, start, repeat });
+      await api.createJob({
+        kind,
+        title: kind === "task" ? title : undefined,
+        text,
+        start,
+        repeat,
+        agent: kind === "task" && agent ? agent : null,
+      });
       setText("");
       setTitle("");
     });
@@ -145,6 +153,7 @@ export function Planning({ onChange, onOpenConversation }: { onChange: () => voi
                   {j.kind === "task" && <div className="muted small">{j.text}</div>}
                   <div className="muted small">
                     {j.when}
+                    {j.agent && <> · door {{ research: "🔎 Onderzoeker", assistant: "🗂 Assistent", qa: "✅ Controleur" }[j.agent]}</>}
                     {j.runs > 0 && <> · {j.runs}× · laatst: {STATUS[j.last_status ?? ""] ?? j.last_status}</>}
                     {j.last_cost_eur != null && j.last_cost_eur > 0 && <> · €{j.last_cost_eur.toFixed(3)}</>}
                   </div>
@@ -178,6 +187,14 @@ export function Planning({ onChange, onOpenConversation }: { onChange: () => voi
             <option value="task">✦ AI-taak</option>
           </select>
           {kind === "task" && <input placeholder="Naam (bv. Ochtendbriefing)" value={title} onChange={(e) => setTitle(e.target.value)} />}
+          {kind === "task" && (
+            <select value={agent} onChange={(e) => setAgent(e.target.value as "" | AgentId)} title="Wie doet de taak?">
+              <option value="">AURIX zelf</option>
+              <option value="research">🔎 Onderzoeker</option>
+              <option value="assistant">🗂 Assistent</option>
+              <option value="qa">✅ Controleur</option>
+            </select>
+          )}
         </div>
         <textarea
           rows={2}

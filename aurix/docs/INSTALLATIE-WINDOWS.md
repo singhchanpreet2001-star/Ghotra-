@@ -187,11 +187,22 @@ Hoort AURIX je niet? Kijk in Windows bij **Instellingen → Systeem → Geluid**
 - Klik op **Bureaubladmeldingen aanzetten** en kies **Toestaan**: dan zie je herinneringen ook als de browser op de achtergrond staat.
 - Let op: AURIX kan je alleen herinneren als `aurix-server` draait. Stond je laptop uit, dan komt een herinnering tot 6 uur later nog door; daarna zie je "Gemist".
 
+## Agents en bewaakte pagina's
+
+- Klik bovenaan op **Agents**. Kies een agent:
+  - 🔎 **Onderzoeker**: zoekt iets grondig uit op het web en in wetenschappelijke bronnen en maakt een rapport met bronnen.
+  - 🗂 **Persoonlijke assistent**: plant herinneringen, zoekt iets op in je geheugen, het weer, maakt een overzicht.
+  - ✅ **Controleur**: controleert een tekst, rapport of bewering (wat klopt, wat niet).
+- Typ de opdracht, kijk naar het **max. budget** (bv. €0,60) en klik **Start**. De agent werkt zelfstandig; je ziet live welke stappen hij zet. Als hij iets wil doen dat goedkeuring vraagt, wacht hij op jou (knop **Goedkeuringen**). **■ Stop** stopt hem; **Open gesprek** toont alles. Als hij klaar is krijg je een melding.
+- Je kan het ook gewoon vragen: "AURIX, laat de Onderzoeker uitzoeken welke subsidies er zijn voor elektrische bestelwagens". Dan keur je het één keer goed.
+- In **Planning** kan je bij een AI-taak kiezen **Uitgevoerd door**: bv. elke maandag de Onderzoeker.
+- **Bewaakte pagina's** (onderaan het Agents-venster): plak een webadres, geef een naam, en eventueel een woord (bv. "op voorraad"). AURIX kijkt elke paar uur en meldt het als de pagina verandert of het woord verschijnt. Dit kost geen AI-budget. ↻ = nu controleren, ⏸ = pauzeren, 🗑 = verwijderen.
+
 ## Het startscherm
 
 - **AURIX staat in het midden**, met onderaan een kleine chatbalk. Typ daar je vraag en druk op Enter. AURIX schuift dan omhoog en het gesprek verschijnt eronder. Met **▾ Inklappen** (of een klik op AURIX) verdwijnt het gesprek weer. **☰ Gesprekken** toont je vorige gesprekken; **＋ Nieuw** begint een nieuw gesprek.
 - **Rond AURIX** staan panelen: tijd, weer, systeem, planning, agents & taken en updates. Klik op een paneel om het te openen.
-- **Bovenaan** staan de knoppen Planning, Goedkeuringen, Geheugen, Audit en Systeem. Die openen als pop-up; sluiten met **Esc** of **✕**.
+- **Bovenaan** staan de knoppen Planning, Agents, Goedkeuringen, Geheugen, Audit en Systeem. Die openen als pop-up; sluiten met **Esc** of **✕**.
 - **Weerkaart:** het weerpaneel toont meteen een kaartje van België. Klik erop voor de grote kaart. Met de knop **Europa** zoom je uit naar heel Europa; klik op Brussel of België om terug in te zoomen. Klik op een stad (bv. Gent) om in te zoomen op de gemeenten rond die stad (Zelzate, Eeklo, Lokeren...). Klik op een gemeente voor de details. **← België** of **Esc** gaat terug.
 - Het weer op het startscherm staat standaard op **Gent**. Een andere plaats? Zet in `aurix\backend\.env` (vervang door jouw plaats; de getallen vind je door in Google Maps met de rechtermuisknop op je woonplaats te klikken):
 

@@ -70,6 +70,7 @@ async def _task(args: dict[str, Any], ctx: ToolContext) -> str:
             sch,
             language=str(args.get("language") or "nl"),
             created_by=f"conversation:{ctx.conversation_id}"[:64],
+            agent=args.get("agent") or None,
         )
     except ValueError as e:
         raise ToolError(str(e)) from e
@@ -99,7 +100,8 @@ def _task_summary(a: dict[str, Any]) -> str:
         when = describe(_raw(a))
     except ScheduleError:
         when = f"{a.get('when')} ({a.get('repeat')})"
-    return f"Scheduled AI task “{a.get('title')}”, {when}: {a.get('instruction')}"
+    by = f" (agent: {a['agent']})" if a.get("agent") else ""
+    return f"Scheduled AI task{by} “{a.get('title')}”, {when}: {a.get('instruction')}"
 
 
 automation_tools = [
@@ -138,6 +140,12 @@ automation_tools = [
                 "repeat": _REPEAT,
                 "every": _EVERY,
                 "language": _LANG,
+                "agent": {
+                    "type": "string",
+                    "enum": ["research", "assistant", "qa"],
+                    "description": "Optional: let this agent do each run (research = thorough research with a "
+                    "report, assistant = practical planning, qa = checking). Leave out for plain AURIX.",
+                },
             },
             "required": ["title", "instruction", "when", "repeat", "language"],
             "additionalProperties": False,

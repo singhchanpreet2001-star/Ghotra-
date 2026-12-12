@@ -15,6 +15,7 @@ import {
   WeatherWidget,
   type HudView,
 } from "./Hud";
+import { Agents } from "./Agents";
 import { Approvals, Audit, Memory, System } from "./Panels";
 import { Planning } from "./Planning";
 import { WeatherMap } from "./WeatherMap";
@@ -23,6 +24,7 @@ type Popup = HudView | "weather" | null;
 
 const TITLES: Record<HudView, string> = {
   planning: "Planning",
+  agents: "Agents & bewaken",
   approvals: "Goedkeuringen",
   memory: "Geheugen",
   audit: "Audit",
@@ -31,6 +33,7 @@ const TITLES: Record<HudView, string> = {
 
 const NAV: { id: HudView; label: string; icon: string }[] = [
   { id: "planning", label: "Planning", icon: "◷" },
+  { id: "agents", label: "Agents", icon: "◇" },
   { id: "approvals", label: "Goedkeuringen", icon: "◆" },
   { id: "memory", label: "Geheugen", icon: "◈" },
   { id: "audit", label: "Audit", icon: "▤" },
@@ -82,6 +85,7 @@ export function Home({
     setPopup(null);
     refresh();
   };
+  const activeRuns = hud?.agent_runs?.filter((r) => ["queued", "running", "awaiting_approval"].includes(r.status)).length ?? 0;
   const voiceReady = status?.voice?.state === "ready";
 
   return (
@@ -94,6 +98,7 @@ export function Home({
               <span className="icon">{n.icon}</span>
               {n.label}
               {n.id === "approvals" && !!status?.approvals_pending && <span className="badge">{status.approvals_pending}</span>}
+              {n.id === "agents" && !!activeRuns && <span className="badge info pulse-badge">{activeRuns}</span>}
               {n.id === "planning" && !!status?.notifications_unread && <span className="badge info">{status.notifications_unread}</span>}
             </button>
           ))}
@@ -124,8 +129,9 @@ export function Home({
 
       {popup === "weather" && <WeatherMap home={hud?.weather?.place} onClose={() => setPopup(null)} />}
       {popup && popup !== "weather" && (
-        <Modal title={TITLES[popup]} wide={popup === "audit" || popup === "system"} onClose={close}>
+        <Modal title={TITLES[popup]} wide={popup === "audit" || popup === "system" || popup === "agents"} onClose={close}>
           {popup === "planning" && <Planning onChange={refresh} onOpenConversation={openConversation} />}
+          {popup === "agents" && <Agents onChange={refresh} onOpenConversation={openConversation} />}
           {popup === "approvals" && <Approvals onChange={refresh} />}
           {popup === "memory" && <Memory />}
           {popup === "audit" && <Audit />}

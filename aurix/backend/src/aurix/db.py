@@ -150,6 +150,55 @@ class Job(Base):
     last_cost_eur: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    # 0.9.0: a task can be done by one of the agents (research, assistant, qa) instead of plain AURIX
+    agent: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class AgentRun(Base):
+    """One run of an agent (M4): an objective, limits, a progress log and the result. See docs/adr/0008-agents.md."""
+
+    __tablename__ = "agent_runs"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    agent: Mapped[str] = mapped_column(String(32), index=True)  # research | assistant | qa
+    objective: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(String(200))
+    conversation_id: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    # queued | running | awaiting_approval | done | stopped | budget | failed | interrupted
+    status: Mapped[str] = mapped_column(String(32), default="queued", index=True)
+    budget_eur: Mapped[float] = mapped_column(Float)
+    max_steps: Mapped[int] = mapped_column(Integer)
+    tier: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    spent_eur: Mapped[float] = mapped_column(Float, default=0.0)
+    steps: Mapped[list[Any]] = mapped_column(JSON, default=list)  # progress log: [{at, kind, text}]
+    result: Mapped[str | None] = mapped_column(Text, nullable=True)
+    notice: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(64), default="owner")
+    job_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Monitor(Base):
+    """A web page AURIX checks on a schedule; a change (or a watched word appearing) becomes a notification."""
+
+    __tablename__ = "monitors"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    title: Mapped[str] = mapped_column(String(200))
+    url: Mapped[str] = mapped_column(String(2000))
+    every_hours: Mapped[float] = mapped_column(Float, default=6.0)
+    watch_for: Mapped[str | None] = mapped_column(String(200), nullable=True)  # notify when this text appears
+    enabled: Mapped[bool] = mapped_column(default=True, index=True)
+    created_by: Mapped[str] = mapped_column(String(64), default="owner")
+    next_check: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    last_check: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_status: Mapped[str | None] = mapped_column(String(32), nullable=True)  # ok | changed | found | error
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    content: Mapped[str | None] = mapped_column(Text, nullable=True)  # last text, for the next comparison
+    found: Mapped[bool] = mapped_column(default=False)  # watch_for was present at the last check
+    changes: Mapped[int] = mapped_column(Integer, default=0)
+    last_change: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Notification(Base):

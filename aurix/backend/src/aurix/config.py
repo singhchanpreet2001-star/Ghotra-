@@ -102,6 +102,12 @@ class Settings(BaseSettings):
     weather_latitude: float = 51.05
     weather_longitude: float = 3.72
 
+    # Agents (M4 part 2): how many may work at once, and the highest budget one run may get.
+    agents_max_parallel: int = 2
+    agents_max_budget_eur: float = 2.0
+    # Monitors: web pages AURIX checks for changes (no AI cost).
+    monitors_enabled: bool = True
+
     # Reminders and scheduled tasks (M4)
     scheduler_enabled: bool = True
     # A run missed while the laptop was off still happens if it is at most this many hours late.
