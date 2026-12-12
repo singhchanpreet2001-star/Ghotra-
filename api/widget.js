@@ -4,7 +4,7 @@ import { r, env, pasRegelsToe } from '../lib/core.js';
 // Compacte samenvatting voor de widget op het vergrendelscherm (Scriptable).
 const U = { dringend: 0, belangrijk: 1, normaal: 2, laag: 3 };
 const isF = (m) => m.categorie === 'factuur' || m.geen_actie;
-const todo = (m) => m.status !== 'afgehandeld' && (m.urgentie === 'dringend' ||
+const todo = (m) => m.status !== 'afgehandeld' && !m.overig && (m.urgentie === 'dringend' ||
   (!isF(m) && (m.urgentie === 'belangrijk' || m.actie_nodig || m.antwoord_nodig || m.fout)));
 const gelijk = (a, b) => { const x = crypto.createHash('sha256').update(String(a)).digest(); const y = crypto.createHash('sha256').update(String(b)).digest(); return crypto.timingSafeEqual(x, y); };
 

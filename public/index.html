@@ -67,7 +67,7 @@ const fdat=s=>{if(!s)return'';const d=new Date(s);return d.toLocaleDateString('n
 const fdl=s=>new Date(s+'T12:00').toLocaleDateString('nl-BE',{weekday:'short',day:'numeric',month:'short'});
 const dagen=s=>{const n=new Date();n.setHours(12,0,0,0);return Math.round((new Date(s+'T12:00')-n)/864e5)};
 const isF=m=>m.categorie==='factuur'||m.geen_actie;
-const todo=m=>m.status!=='afgehandeld'&&(m.urgentie==='dringend'||(!isF(m)&&(m.urgentie==='belangrijk'||m.actie_nodig||m.antwoord_nodig||m.fout)));
+const todo=m=>m.status!=='afgehandeld'&&!m.overig&&(m.urgentie==='dringend'||(!isF(m)&&(m.urgentie==='belangrijk'||m.actie_nodig||m.antwoord_nodig||m.fout)));
 const kort=a=>ACCS.length>1?`<span class="b x">${e(a.split('@')[0])}</span>`:'';
 function toonLogin(){$('app').style.display='none';$('pan').style.display='none';$('login').style.display='block'}
 async function login(){$('lmsg').textContent='…';try{await api('/api/login',{wachtwoord:$('pw').value});$('pw').value='';start()}catch(x){$('lmsg').textContent=x.message}}

@@ -5,7 +5,7 @@ export default async function handler(req, res) {
   try {
     if (req.query.id) {
       const m = await laadMail(String(req.query.id));
-      pasRegelsToe(m.analyse, m.afzender);
+      pasRegelsToe(m.analyse, m.afzender, m.overig);
       return res.status(200).json(m);
     }
     const ids = (await r('ZREVRANGE', 'mails', '0', '399')) || [];
