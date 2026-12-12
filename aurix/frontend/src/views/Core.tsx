@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { core, type CorePhase } from "../core";
+import { core, textVoice, type CorePhase } from "../core";
 
 /** The living AURIX core: a slowly turning sphere of neurons around a beating heart of light.
  *
  * It breathes while idle, brightens and ripples with your voice while listening, turns gold when it heard
  * "AURIX", fires sparks through its network while thinking, and swells with its own voice while speaking.
- * Everything is drawn on a canvas from the shared core state; nothing here is decorative data.
+ * While a reply is being written it "speaks" the text: the wave ring and heart move with the rhythm of the
+ * words. Larger cores add orbits and HUD arcs. Everything is drawn on a canvas from the shared core state.
  */
 
 interface Look {
@@ -24,15 +25,17 @@ const LOOKS: Record<CorePhase, Look> = {
   listening: { hue: 186, hue2: 160, glow: 0.7, spin: 0.16, beat: 1.15, sparks: 1.5, size: 1.02 },
   awake: { hue: 42, hue2: 28, glow: 0.95, spin: 0.22, beat: 0.85, sparks: 4, size: 1.06 },
   thinking: { hue: 268, hue2: 195, glow: 0.8, spin: 0.55, beat: 0.7, sparks: 14, size: 1 },
+  writing: { hue: 197, hue2: 215, glow: 0.85, spin: 0.24, beat: 0.95, sparks: 5, size: 1.02 },
   speaking: { hue: 190, hue2: 205, glow: 0.85, spin: 0.2, beat: 1.0, sparks: 3, size: 1.03 },
 };
 
 const LABEL: Record<CorePhase, string> = {
   off: "Slaapt",
   idle: "Klaar",
-  listening: "Luistert naar “AURIX”",
+  listening: "Luistert…",
   awake: "Ik luister…",
   thinking: "Denkt na…",
+  writing: "Antwoordt…",
   speaking: "Spreekt",
 };
 
@@ -96,6 +99,11 @@ export function Core({ size = 220, label = false }: { size?: number; label?: boo
     let lastPeak = 0;
     let last = performance.now();
     let raf = 0;
+    const hud = size >= 120; // orbits and HUD arcs only where there is room
+    const orbits = [
+      { r: 0.4, squash: 0.32, tilt: 0.5, speed: 0.55, spin: 0.05, phase: Math.random() * 6 },
+      { r: 0.44, squash: 0.22, tilt: -0.9, speed: -0.38, spin: -0.035, phase: Math.random() * 6 },
+    ];
 
     const draw = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -111,12 +119,13 @@ export function Core({ size = 220, label = false }: { size?: number; label?: boo
       look.beat = lerp(look.beat, target.beat, k);
       look.sparks = lerp(look.sparks, target.sparks, k);
       look.size = lerp(look.size, target.size, k);
-      level = lerp(level, state.level, 1 - Math.exp(-dt * (state.level > level ? 25 : 6)));
+      const wanted = Math.max(state.level, textVoice.level(now));
+      level = lerp(level, wanted, 1 - Math.exp(-dt * (wanted > level ? 25 : 6)));
 
       if (!reduced) angle += look.spin * dt;
       const c = size / 2;
       const beat = reduced ? 0.3 : heartbeat(t, look.beat);
-      const R = size * 0.3 * look.size * (1 + 0.035 * beat + 0.16 * level);
+      const R = size * (hud ? 0.255 : 0.3) * look.size * (1 + 0.035 * beat + 0.16 * level);
 
       ctx.clearRect(0, 0, size, size);
 
@@ -127,8 +136,78 @@ export function Core({ size = 220, label = false }: { size?: number; label?: boo
       ctx.fillStyle = halo;
       ctx.fillRect(0, 0, size, size);
 
+      if (hud) {
+        // HUD: slowly turning arc segments and a ring of ticks
+        const hr = size * 0.475;
+        ctx.lineWidth = 1.4;
+        for (let i = 0; i < 3; i++) {
+          const a0 = t * 0.12 + (i * Math.PI * 2) / 3;
+          ctx.strokeStyle = `hsla(${look.hue}, 80%, 65%, ${0.18 + 0.25 * look.glow})`;
+          ctx.beginPath();
+          ctx.arc(c, c, hr, a0, a0 + 0.9 + 0.25 * Math.sin(t * 0.7 + i));
+          ctx.stroke();
+        }
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 72; i++) {
+          const a = -t * 0.05 + (i * Math.PI * 2) / 72;
+          const long = i % 6 === 0;
+          const r0 = hr - (long ? 7 : 4);
+          ctx.strokeStyle = `hsla(${look.hue}, 70%, 70%, ${long ? 0.22 : 0.1})`;
+          ctx.beginPath();
+          ctx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
+          ctx.lineTo(c + Math.cos(a) * (hr - 1), c + Math.sin(a) * (hr - 1));
+          ctx.stroke();
+        }
+        // orbits with a travelling light, tilted ellipses that slowly precess
+        for (const o of orbits) {
+          const tilt = o.tilt + t * o.spin;
+          const rx = size * o.r, ry = rx * o.squash;
+          ctx.save();
+          ctx.translate(c, c);
+          ctx.rotate(tilt);
+          ctx.strokeStyle = `hsla(${look.hue2}, 80%, 65%, ${0.1 + 0.12 * look.glow})`;
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          const th = o.phase + t * o.speed * (1 + look.spin);
+          const x = Math.cos(th) * rx, y = Math.sin(th) * ry;
+          const g = ctx.createRadialGradient(x, y, 0, x, y, 7);
+          g.addColorStop(0, `hsla(${look.hue2}, 100%, 88%, 0.95)`);
+          g.addColorStop(1, `hsla(${look.hue2}, 100%, 60%, 0)`);
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // the voice ring: a living waveform around the sphere, moving with the voice (or the words being written)
+      if (level > 0.02 || state.phase === "listening" || state.phase === "awake") {
+        const base = R * 1.16;
+        const amp = size * 0.05 * level;
+        for (let ring = 0; ring < 2; ring++) {
+          ctx.strokeStyle = `hsla(${look.hue}, 95%, ${70 + ring * 10}%, ${(0.18 + 0.55 * level) * (ring ? 0.5 : 1)})`;
+          ctx.lineWidth = ring ? 0.8 : 1.4;
+          ctx.beginPath();
+          for (let i = 0; i <= 160; i++) {
+            const a = (i / 160) * Math.PI * 2;
+            const w =
+              0.5 * Math.sin(a * 6 + t * 5.3 + ring) +
+              0.3 * Math.sin(a * 11 - t * 7.1) +
+              0.2 * Math.sin(a * 3 + t * 2.2 + ring * 2);
+            const r = base + ring * 4 + amp * w + 1.5 * Math.sin(a * 2 + t);
+            const x = c + Math.cos(a) * r, y = c + Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+      }
+
       // ripples on voice peaks (listening / speaking)
-      if (level > 0.35 && t - lastPeak > 0.25 && (state.phase === "listening" || state.phase === "awake" || state.phase === "speaking")) {
+      if (level > 0.35 && t - lastPeak > 0.25 && (state.phase === "listening" || state.phase === "awake" || state.phase === "speaking" || state.phase === "writing")) {
         ripples.push({ r: R * 0.9, a: 0.5 });
         lastPeak = t;
       }

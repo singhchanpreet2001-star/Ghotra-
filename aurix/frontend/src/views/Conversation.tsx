@@ -9,7 +9,7 @@ import {
   type Tier,
   type TurnResult,
 } from "../api";
-import { core, trackLevel } from "../core";
+import { core, textVoice, trackLevel } from "../core";
 import { ApprovalCard } from "./ApprovalCard";
 import { Core, useCorePhase } from "./Core";
 
@@ -109,6 +109,20 @@ async function playReply(r: TurnResult) {
   }
 }
 
+/** The core takes about a quarter of the window height: always in view, leaving room for the conversation. */
+function useCoreSize(big: boolean): number {
+  const calc = () =>
+    Math.round(big ? Math.min(380, Math.max(160, window.innerHeight * 0.42)) : Math.min(250, Math.max(120, window.innerHeight * 0.25)));
+  const [size, setSize] = useState(calc);
+  useEffect(() => {
+    const f = () => setSize(calc());
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, [big]);
+  useEffect(() => setSize(calc()), [big]); // eslint-disable-line react-hooks/exhaustive-deps
+  return size;
+}
+
 export function Conversation({
   onChange,
   voiceReady,
@@ -132,7 +146,9 @@ export function Conversation({
   const [speakReplies, setSpeakReplies] = useState(() => localStorage.getItem(SPEAK_KEY) === "1");
   const recorder = useRef<MediaRecorder | null>(null);
   const phase = useCorePhase();
+  const coreSize = useCoreSize(!current || current.messages.length === 0);
   const endRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refreshList = useCallback(() => api.conversations().then(setList).catch(() => {}), []);
@@ -152,6 +168,9 @@ export function Conversation({
   }, [current, busy, live]);
 
   const onEvent = useCallback((e: StreamEvent) => {
+    // the core speaks the words as they arrive, and thinks again while a tool runs
+    if (e.type === "text") textVoice.feed(e.text);
+    else if (e.type === "server_tool" || (e.type === "tool" && e.status === "running")) core.setLocal("thinking");
     setLive((l) => {
       const cur = l ?? { text: "", activity: [] };
       if (e.type === "text") return { ...cur, text: cur.text + e.text };
@@ -164,8 +183,12 @@ export function Conversation({
   }, []);
 
   async function afterTurn(r: TurnResult) {
-    core.setLocal(null);
-    if (speakReplies) playReply(r);
+    if (core.get().phase === "writing") textVoice.finish();
+    else core.setLocal(null);
+    if (speakReplies) {
+      textVoice.stop();
+      playReply(r);
+    }
     setLast(r);
     await open(r.conversation_id);
     setLast(r);
@@ -184,6 +207,7 @@ export function Conversation({
     setError(null);
     setInfo(null);
     setInput("");
+    if (textRef.current) textRef.current.style.height = "";
     setLive({ text: "", activity: [] });
     setCurrent((c) =>
       c
@@ -293,7 +317,7 @@ export function Conversation({
     <div className="conversation">
       <aside className="threads">
         <button className="primary wide" onClick={() => { setCurrent(null); setLast(null); }}>
-          New conversation
+          Nieuw gesprek
         </button>
         <ul>
           {list.map((c) => (
@@ -309,27 +333,25 @@ export function Conversation({
       </aside>
 
       <section className="chat">
-        {current && (
-          <div className="chat-core">
-            <Core size={84} />
-          </div>
-        )}
-        {phase === "speaking" && (
-          <button
-            className="stop-speaking"
-            onClick={() => {
-              stopPlayback();
-              api.stopSpeaking().catch(() => {});
-            }}
-            title="AURIX stoppen (of zeg “AURIX” / “stop”)"
-          >
-            ■ Stop
-          </button>
-        )}
+        <div className="stage">
+          <Core size={coreSize} label />
+          {phase === "speaking" && (
+            <button
+              className="stop-speaking"
+              onClick={() => {
+                stopPlayback();
+                api.stopSpeaking().catch(() => {});
+              }}
+              title="AURIX stoppen (of zeg “AURIX” / “stop”)"
+            >
+              ■ Stop
+            </button>
+          )}
+        </div>
         <div className="messages">
+          <div className="messages-spacer" />
           {!current && (
             <div className="empty">
-              <Core size={280} label />
               <h2>AURIX</h2>
               <p>
                 {voiceReady ? "Zeg “AURIX” of druk op 🎤 — of typ hieronder. " : "Typ hieronder. "}
@@ -403,6 +425,7 @@ export function Conversation({
               {last.language && <> · {LANG[last.language]}</>}
             </div>
           )}
+          <div className="composer-bar">
           <div className="composer-row">
             <input
               ref={fileRef}
@@ -421,16 +444,23 @@ export function Conversation({
               {uploading ? "…" : "📎"}
             </button>
             <textarea
+              ref={textRef}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => {
+                setInput(e.target.value);
+                textVoice.keystroke();
+                // grow with the text, up to the CSS max-height
+                e.target.style.height = "auto";
+                e.target.style.height = `${e.target.scrollHeight}px`;
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
                   send();
                 }
               }}
-              placeholder="Message AURIX…  (Enter to send, Shift+Enter for a new line)"
-              rows={2}
+              placeholder="Vraag het AURIX…  (Enter = versturen, Shift+Enter = nieuwe regel)"
+              rows={1}
               disabled={busy || current?.state === "awaiting_approval"}
             />
             <button
@@ -455,7 +485,10 @@ export function Conversation({
               <option value="standard">Standard</option>
               <option value="deep">Deep</option>
             </select>
-            <button className="primary" onClick={() => send()} disabled={busy || !input.trim()}>Send</button>
+            <button className="primary send" onClick={() => send()} disabled={busy || !input.trim()} title="Versturen (Enter)">
+              ➤
+            </button>
+          </div>
           </div>
         </div>
       </section>

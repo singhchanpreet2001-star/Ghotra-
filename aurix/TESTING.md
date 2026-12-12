@@ -73,6 +73,7 @@ npm run build      # type-check + production build
 | 2026-12-12 | 0.5.0: interrupting on a real laptop microphone and speakers | owner's laptop: works |
 | 2026-12-12 | 0.6.0: `pytest` | 134 passed, 2 skipped (the two real-model tests, without model caches) |
 | 2026-12-12 | 0.6.0: `aurix-server` + Chromium: reminder created on the Planning page for one minute later → fired on time, notification listed, badge 1, desktop notification shown; weekday task listed with its schedule; no page errors | passed; screenshot `docs/screenshots/m4-planning.png` |
+| 2026-12-12 | 0.7.0: console with a streaming demo model in Chromium (login, empty chat, typing, a reply being written, three-turn chat, System page): core in view in all, "Antwoordt…" while text streams, messages anchored at the bottom, no page errors | passed; screenshot `docs/screenshots/console-0.7.png` |
 | 2026-12-12 | 0.6.0: reminder spoken on the laptop speakers; scheduled task with a real model | **not verified here** (no audio device; no API key in this environment); live test on the laptop |
 | 2026-12-11 | Owner's Windows laptop (Python 3.12, Node 26): install per docs/INSTALLATIE-WINDOWS.md, login, live chat with the Anthropic API | works after two fixes found here: chat crashed without a time zone database (added `tzdata`), and token/hash mix-ups (added `check` and `new-token --save`) |
 

@@ -4,9 +4,9 @@ AURIX is a modular personal AI system: one orchestrator that talks with you in *
 
 This directory is self-contained. The rest of the repository (Ghotra Transport TMS) is untouched.
 
-![The living AURIX core](docs/screenshots/m3-core.png)
+![The AURIX console with its living core](docs/screenshots/console-0.7.png)
 
-## What works today (v0.6.0, milestones M1–M3 and M4 part 1)
+## What works today (v0.7.0, milestones M1–M3 and M4 part 1)
 
 | Capability | State |
 |---|---|
@@ -28,6 +28,7 @@ This directory is self-contained. The rest of the repository (Ghotra Transport T
 | Reminders ("AURIX, herinner me morgen om 9 uur…"), once or repeating; spoken aloud + notification | built (0.6.0) |
 | Scheduled AI tasks (e.g. a weekday morning briefing), approved once; results as notifications | built (0.6.0) |
 | Notification center: Planning page, badge, chime, desktop notifications | built (0.6.0) |
+| Console 0.7: core always in view (also while chatting), "speaks" the reply as it is written, listens while you type; messages from the bottom; glass design, floating composer; Dutch labels | built (0.7.0) |
 | Punjabi speech output, agents, automation, finance, smart home, code sandbox | **not built yet** — see [ROADMAP.md](ROADMAP.md) |
 
 ## Quick start (development, no Docker)

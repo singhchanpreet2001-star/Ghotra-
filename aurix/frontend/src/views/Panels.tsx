@@ -16,13 +16,13 @@ export function Approvals({ onChange }: { onChange: () => void }) {
   useEffect(load, [load]);
   return (
     <div className="panel">
-      <h1>Approvals</h1>
+      <h1>Goedkeuringen</h1>
       <p className="lead">Level 2 actions need your confirmation; level 3 actions need an explicit authorization phrase.</p>
       {items.length === 0 && <p className="muted">Nothing is waiting for you.</p>}
       {items.map((a) => <ApprovalCard key={a.id} a={a} onDone={load} />)}
       {history.length > 0 && (
         <>
-          <h2>Recent decisions</h2>
+          <h2>Recente beslissingen</h2>
           <table>
             <thead><tr><th>When</th><th>Level</th><th>Action</th><th>Decision</th></tr></thead>
             <tbody>
@@ -70,7 +70,7 @@ export function Memory() {
 
   return (
     <div className="panel">
-      <h1>Memory</h1>
+      <h1>Geheugen</h1>
       <p className="lead">What AURIX remembers. Facts are confirmed, assumptions are not. Corrections keep the old version as outdated until you delete it.</p>
       <div className="row form">
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -124,10 +124,10 @@ export function Memory() {
 export function Audit() {
   const [data, setData] = useState<{ chain: ChainStatus; events: AuditEvent[] } | null>(null);
   useEffect(() => { api.audit().then(setData); }, []);
-  if (!data) return <div className="panel"><p className="muted">Loading…</p></div>;
+  if (!data) return <div className="panel"><p className="muted">Laden…</p></div>;
   return (
     <div className="panel">
-      <h1>Audit log</h1>
+      <h1>Auditlogboek</h1>
       <p className={`chain ${data.chain.ok ? "ok" : "bad"}`}>
         {data.chain.ok
           ? `Hash chain intact · ${data.chain.events} events · head ${data.chain.head?.slice(0, 12)}…`
@@ -155,26 +155,26 @@ export function Audit() {
 export function System({ status }: { status: SystemStatus | null }) {
   const [tools, setTools] = useState<ToolInfo[]>([]);
   useEffect(() => { api.tools().then(setTools); }, []);
-  if (!status) return <div className="panel"><p className="muted">Loading…</p></div>;
+  if (!status) return <div className="panel"><p className="muted">Laden…</p></div>;
   const pct = Math.min(100, (status.budget.spent_eur / status.budget.monthly_eur) * 100);
   return (
     <div className="panel">
-      <h1>System</h1>
+      <h1>Systeem</h1>
       <div className="cards">
         <div className="card">
-          <h3>Language models</h3>
+          <h3>AI-modellen</h3>
           <p className={status.llm.configured ? "ok" : "warn"}>
             {status.llm.provider}: {status.llm.configured ? "configured" : "no API key configured"}
           </p>
           {Object.entries(status.llm.models).map(([t, m]) => <p key={t} className="muted">{t}: {m}</p>)}
         </div>
         <div className="card">
-          <h3>Monthly AI budget</h3>
+          <h3>AI-budget deze maand</h3>
           <p className="big">€{status.budget.spent_eur.toFixed(2)} <span className="muted">/ €{status.budget.monthly_eur.toFixed(0)}</span></p>
           <div className="meter"><div style={{ width: `${pct}%` }} className={pct > 80 ? "hot" : ""} /></div>
         </div>
         <div className="card">
-          <h3>Subsystems</h3>
+          <h3>Onderdelen</h3>
           {Object.entries(status.subsystems).map(([k, v]) => (
             <p key={k}><span className={`dot ${v.startsWith("active") ? "on" : "off"}`} /> {k.replace("_", " ")} <span className="muted">— {v}</span></p>
           ))}
@@ -182,7 +182,7 @@ export function System({ status }: { status: SystemStatus | null }) {
       </div>
       <Voice />
       <Backups />
-      <h2>Tools available to AURIX</h2>
+      <h2>Hulpmiddelen van AURIX</h2>
       <table>
         <thead><tr><th>Tool</th><th>Level</th><th>Description</th></tr></thead>
         <tbody>
@@ -223,7 +223,7 @@ function Backups() {
   if (!data) return null;
   return (
     <>
-      <h2>Backups</h2>
+      <h2>Back-ups</h2>
       <div className="card">
         <p className={data.enabled ? "ok" : "warn"}>
           {data.enabled
@@ -240,7 +240,7 @@ function Backups() {
           ))}
           {data.backups.length === 0 && <li className="muted">No backups yet.</li>}
         </ul>
-        <button className="primary" disabled={busy} onClick={now}>{busy ? "Backing up…" : "Back up now"}</button>
+        <button className="primary" disabled={busy} onClick={now}>{busy ? "Bezig met back-up…" : "Nu een back-up maken"}</button>
         {error && <p className="error">{error}</p>}
         <p className="muted small">
           Restore: stop AURIX, then run <code>python -m aurix.backup restore &lt;file&gt; --yes</code> in the backend folder.
@@ -282,7 +282,7 @@ function Voice() {
   };
   return (
     <>
-      <h2>Voice</h2>
+      <h2>Spraak</h2>
       <div className="card">
         {v.state === "ready" ? (
           <p className="ok">Ready · speech recognition {v.speech_recognition} (Punjabi: {v.speech_recognition_punjabi})</p>
@@ -298,7 +298,7 @@ function Voice() {
           {v.listener.interruptions > 0 && <span className="muted small"> · onderbroken: {v.listener.interruptions}×</span>}
         </p>
         <button className="primary" disabled={busy || v.state !== "ready"} onClick={toggle}>
-          {v.listener.listening ? "Stop listening" : "Listen for “AURIX”"}
+          {v.listener.listening ? "Stop met luisteren" : "Luister naar “AURIX”"}
         </button>
         {v.listener.error && <p className="error">{v.listener.error}</p>}
         {error && <p className="error">{error}</p>}

@@ -9,21 +9,21 @@ import { watchNotifications } from "./notify";
 
 type View = "conversation" | "planning" | "approvals" | "memory" | "audit" | "system";
 const NAV: { id: View; label: string; icon: string }[] = [
-  { id: "conversation", label: "Conversation", icon: "◉" },
+  { id: "conversation", label: "Gesprek", icon: "◉" },
   { id: "planning", label: "Planning", icon: "◷" },
-  { id: "approvals", label: "Approvals", icon: "◆" },
-  { id: "memory", label: "Memory", icon: "◈" },
+  { id: "approvals", label: "Goedkeuringen", icon: "◆" },
+  { id: "memory", label: "Geheugen", icon: "◈" },
   { id: "audit", label: "Audit", icon: "▤" },
-  { id: "system", label: "System", icon: "◎" },
+  { id: "system", label: "Systeem", icon: "◎" },
 ];
 
 function Login({ onLogin, error }: { onLogin: () => void; error: string | null }) {
   const [token, setToken] = useState("");
   return (
     <div className="login">
-      <div className="orb" aria-hidden />
+      <Core size={220} />
       <h1>AURIX</h1>
-      <p className="muted">Enter your owner token.</p>
+      <p className="muted">Geef je eigenaarstoken in.</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -31,8 +31,8 @@ function Login({ onLogin, error }: { onLogin: () => void; error: string | null }
           onLogin();
         }}
       >
-        <input type="password" autoFocus value={token} onChange={(e) => setToken(e.target.value)} placeholder="Owner token" />
-        <button className="primary" disabled={!token.trim()}>Unlock</button>
+        <input type="password" autoFocus value={token} onChange={(e) => setToken(e.target.value)} placeholder="Eigenaarstoken" />
+        <button className="primary" disabled={!token.trim()}>Ontgrendelen</button>
       </form>
       {error && <p className="error">{error}</p>}
     </div>
@@ -60,8 +60,8 @@ export default function App() {
       .catch((e) => {
         if (e instanceof ApiError && (e.status === 401 || e.status === 503)) {
           setAuthed(false);
-          setError(e.status === 503 ? e.message : auth.get() ? "That token was not accepted." : null);
-        } else setError("AURIX Core is not reachable.");
+          setError(e.status === 503 ? e.message : auth.get() ? "Dat token werd niet aanvaard." : null);
+        } else setError("AURIX Core is niet bereikbaar. Draait aurix-server?");
       });
   }, []);
 
@@ -78,7 +78,7 @@ export default function App() {
   useEffect(() => (authed ? watchNotifications(refresh) : undefined), [authed, refresh]);
 
   if (authed === false) return <Login onLogin={refresh} error={error} />;
-  if (authed === null) return <div className="login"><div className="orb" aria-hidden />{error && <p className="error">{error}</p>}</div>;
+  if (authed === null) return <div className="login"><Core size={220} />{error && <p className="error">{error}</p>}</div>;
 
   return (
     <div className="shell">
@@ -94,19 +94,19 @@ export default function App() {
         ))}
         <div className="rail-foot">
           <div className="statusline">
-            <span className={`dot ${status?.llm.configured ? "on" : "off"}`} /> Model {status?.llm.configured ? "ready" : "not configured"}
+            <span className={`dot ${status?.llm.configured ? "on" : "off"}`} /> AI-model {status?.llm.configured ? "klaar" : "niet ingesteld"}
           </div>
           <div className="statusline">
-            <span className={`dot ${status?.audit.ok ? "on" : "bad"}`} /> Audit {status?.audit.ok ? "intact" : "broken"}
+            <span className={`dot ${status?.audit.ok ? "on" : "bad"}`} /> Audit {status?.audit.ok ? "intact" : "beschadigd"}
           </div>
           <div className="statusline">
             <span className={`dot ${status?.voice?.listener.listening ? "on" : status?.voice?.state === "ready" ? "on" : "off"}`} />{" "}
-            Voice: {status?.voice?.listener.listening
-              ? "listening for “AURIX”"
-              : status?.voice?.state === "ready" ? "push-to-talk" : status?.voice?.state ?? "…"}
+            Spraak: {status?.voice?.listener.listening
+              ? "luistert naar “AURIX”"
+              : status?.voice?.state === "ready" ? "druk-om-te-spreken" : status?.voice?.state === "off" ? "uit" : status?.voice?.state ?? "…"}
           </div>
-          <div className="statusline muted">€{status?.budget.spent_eur.toFixed(2)} / €{status?.budget.monthly_eur.toFixed(0)} this month</div>
-          <button className="link" onClick={() => { auth.clear(); setAuthed(false); setError(null); }}>Lock</button>
+          <div className="statusline muted">€{status?.budget.spent_eur.toFixed(2)} / €{status?.budget.monthly_eur.toFixed(0)} deze maand</div>
+          <button className="link" onClick={() => { auth.clear(); setAuthed(false); setError(null); }}>Vergrendelen</button>
         </div>
       </nav>
       <main>

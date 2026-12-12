@@ -2,6 +2,16 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.7.0] – 2026-12-12 — Console: AURIX always in view
+
+### Changed
+- The living core stays in view above every conversation (larger on an empty one); messages start at the bottom, just above the composer, and grow upwards, so AURIX is always visible.
+- While a reply is written, the core "speaks" it: a wave ring and the heart move with the rhythm of the words (syllables, pauses at punctuation); while you type, it visibly listens; while a tool runs, it thinks.
+- More advanced core: orbits with travelling lights, turning HUD arcs and tick ring, a voice waveform around the sphere; also on the login screen.
+- New look throughout: deep-space background with a faint HUD grid, glass panels, glowing active states, a floating rounded composer with round icon buttons and a round send button, an auto-growing message box, gradient message bubbles with a soft entrance.
+- Navigation, status and main headings in Dutch.
+- The core shows "Klaar" (ready) whenever AURIX Core is reachable, also with voice switched off; it only "sleeps" when Core cannot be reached.
+
 ## [0.6.0] – 2026-12-12 — Milestone M4, part 1: reminders, scheduled tasks, notifications
 
 ### Added
