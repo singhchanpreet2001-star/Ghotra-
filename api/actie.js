@@ -1,4 +1,4 @@
-import { bewaak, laadMail, bewaar, vraag, concept, heranalyse, zetToken } from '../lib/core.js';
+import { bewaak, laadMail, bewaar, vraag, concept, heranalyse, zetToken, verwijder, verwijderOverig } from '../lib/core.js';
 
 export default async function handler(req, res) {
   zetToken(req);
@@ -14,6 +14,8 @@ export default async function handler(req, res) {
     }
     if (type === 'vraag') return res.status(200).json({ antwoord: await vraag(String(id), String(req.body.vraag || '').slice(0, 2000)) });
     if (type === 'concept') { await concept(String(id), String(req.body.tekst || '')); return res.status(200).json({ ok: true }); }
+    if (type === 'verwijder') { await verwijder(String(id)); return res.status(200).json({ ok: true }); }
+    if (type === 'verwijder_overig') return res.status(200).json({ aantal: await verwijderOverig() });
     if (type === 'heranalyse') { await heranalyse(String(id)); return res.status(200).json({ ok: true }); }
     res.status(400).json({ fout: 'Onbekende actie' });
   } catch (e) {

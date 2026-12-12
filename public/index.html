@@ -126,7 +126,7 @@ async function open_(id){
  <div class="rij"><input id="vr" placeholder="bv. Ben ik gedekt bij waterschade?" onkeydown="if(event.key==='Enter')vraag('${m.id}')"><button class="pri" onclick="vraag('${m.id}')">Vraag</button></div>
  <h4>Acties</h4><div class="rij">
  ${m.status==='afgehandeld'?`<button onclick="mark('${m.id}','open')">Terug naar 'te doen'</button>`:`<button class="pri" onclick="mark('${m.id}','afgehandeld')">✓ Afgehandeld</button>`}
- <a href="${link}" target="_blank" rel="noopener"><button>Open in ${m.bron==='outlook'?'Outlook':'Gmail'}</button></a><button onclick="her('${m.id}')">Opnieuw analyseren</button></div>
+ <a href="${link}" target="_blank" rel="noopener"><button>Open in ${m.bron==='outlook'?'Outlook':'Gmail'}</button></a><button onclick="her('${m.id}')">Opnieuw analyseren</button><button onclick="weg('${m.id}')">🗑 Verwijderen</button></div>
  <h4>Originele tekst</h4><details><summary>Toon</summary><div class="orig">${e(m.tekst)}</div></details>`);
 }
 function kopieer(){navigator.clipboard.writeText($('antw').value);$('cmsg').textContent='Gekopieerd.'}
@@ -134,11 +134,14 @@ async function concept(id){$('cmsg').textContent='Bezig…';try{await api('/api/
 async function vraag(id){const v=$('vr').value.trim();if(!v)return;$('vr').value='';const d=document.createElement('div');d.className='qa';d.innerHTML=`<b>${e(v)}</b><i class="meta">Even denken…</i>`;$('qas').appendChild(d);
  try{const r=await api('/api/actie',{type:'vraag',id,vraag:v});d.innerHTML=`<b>${e(v)}</b>${e(r.antwoord)}`}catch(x){d.innerHTML=`<b>${e(v)}</b><span style="color:var(--red)">${e(x.message)}</span>`}}
 async function mark(id,status){await api('/api/actie',{type:'markeer',id,status});sluit();laad()}
+async function weg(id){if(!confirm('Uit MailWacht verwijderen? In je mailbox blijft ze gewoon staan.'))return;await api('/api/actie',{type:'verwijder',id});sluit();laad()}
+async function wegOverig(){if(!confirm('Alle mails uit Outlook \u201cOverige\u201d uit MailWacht verwijderen?'))return;const r=await api('/api/actie',{type:'verwijder_overig'});alert(r.aantal+' mail(s) verwijderd');sluit();laad()}
 async function her(id){toon('<p class="meta">Opnieuw analyseren… (kan even duren)</p>');try{await api('/api/actie',{type:'heranalyse',id});await laad();open_(id)}catch(x){toon('<p>Fout: '+e(x.message)+'</p>')}}
 function info(){toon(`<h2>Instellingen</h2>
  <h4>Gmail</h4>${INFO.accounts.length?INFO.accounts.map(a=>`<p>✓ ${e(a)}</p>`).join(''):'<p class="meta">Nog geen Gmail ingesteld.</p>'}
  <h4>Outlook / Hotmail</h4>${(INFO.outlook||[]).map(a=>`<div class="rij" style="align-items:center"><span style="flex:1">✓ ${e(a)}</span><button onclick="olWeg('${e(a)}')">Ontkoppel</button></div>`).join('')}
  ${INFO.ms_ok?'<div class="rij"><button class="pri" onclick="location.href=\'/api/outlook\'">＋ Outlook-account koppelen</button></div>':'<p class="meta">Outlook koppelen kan zodra MS_CLIENT_ID en MS_CLIENT_SECRET in Vercel staan.</p>'}
+ ${(INFO.outlook||[]).length?'<div class="rij"><button onclick="wegOverig()">🗑 Alle \u201cOverige\u201d-mails verwijderen</button></div><p class="meta">Nieuwe mails uit Overige en spam komen niet meer in MailWacht.</p>':''}
  <h4>Model</h4><p>${e(INFO.model)}</p>
  <p class="meta">Adressen, wachtwoorden en model wijzig je in Vercel bij Settings → Environment Variables (zie handleiding). Daarna opnieuw deployen.</p>
  <h4>Op je beginscherm zetten</h4><p class="meta">iPhone: Safari → Deel-knop → "Zet op beginscherm".<br>Android: Chrome → ⋮ → "Toevoegen aan startscherm".</p>
