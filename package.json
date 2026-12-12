@@ -6,6 +6,7 @@
   "engines": { "node": ">=20" },
   "dependencies": {
     "imapflow": "^1.0.170",
-    "mailparser": "^3.7.1"
+    "mailparser": "^3.7.1",
+    "ioredis": "^5.4.1"
   }
 }
