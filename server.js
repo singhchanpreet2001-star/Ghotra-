@@ -600,6 +600,55 @@ on("POST", "/api/driver/ziek", async (req, res, u) => {
   send(res, 200, { ok: true });
 });
 
+// --- AURIX (persoonlijke assistent van de eigenaar): alleen-lezen, alleen totalen ---
+// Werkt enkel als AURIX_READ_KEY is ingesteld (Railway → Variables). Geen namen, adressen, chauffeurs of documenten:
+// alleen aantallen en bedragen, zodat AURIX je cijfers kent zonder persoonsgegevens.
+const aurixKeyOk = req => {
+  const key = process.env.AURIX_READ_KEY || "";
+  const got = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (key.length < 24 || !got) return false;
+  const a = crypto.createHash("sha256").update(key).digest(), b = crypto.createHash("sha256").update(got).digest();
+  return crypto.timingSafeEqual(a, b);
+};
+const aurixFails = new Map();
+on("GET", "/api/aurix/summary", (req, res) => {
+  const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+  const f = aurixFails.get(ip) || { n: 0, at: 0 };
+  if (f.n >= 10 && Date.now() - f.at < 15 * 60e3) throw httpErr(429, "Te veel pogingen");
+  if (!aurixKeyOk(req)) { aurixFails.set(ip, { n: f.n + 1, at: Date.now() }); throw httpErr(401, "Geen toegang"); }
+  aurixFails.delete(ip);
+  const today = todayLocal(), month = today.slice(0, 7), year = today.slice(0, 4);
+  const prevMonth = (() => { const d = new Date(month + "-15T12:00:00"); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); })();
+  const week = (() => { const d = new Date(today + "T12:00:00"), wd = (d.getDay() + 6) % 7; const a = new Date(d); a.setDate(d.getDate() - wd); const b = new Date(a); b.setDate(a.getDate() + 6); return [a.toISOString().slice(0, 10), b.toISOString().slice(0, 10)]; })();
+  const r2 = n => Math.round((+n || 0) * 100) / 100;
+  const orders = store.all("orders").filter(o => o.status !== "Geannuleerd");
+  const day = o => String(o.laaddatum || "").slice(0, 10);
+  const ritten = list => ({ aantal: list.length, waarde: r2(list.reduce((s, o) => s + (+o.prijs || 0), 0)) });
+  const perStatus = {}; for (const o of orders) perStatus[o.status || "?"] = (perStatus[o.status || "?"] || 0) + 1;
+  const inv = store.all("invoices").filter(i => i.status !== "Concept");
+  const omzet = pre => r2(inv.filter(i => String(i.datum || "").startsWith(pre)).reduce((s, i) => s + (+i.subtotaal || 0), 0));
+  const open = inv.filter(i => i.status !== "Betaald"), late = open.filter(i => i.vervaldatum && i.vervaldatum < today);
+  const som = list => r2(list.reduce((s, i) => s + (+i.totaal || 0), 0));
+  const klanten = new Set(orders.filter(o => day(o) >= year + "-01-01").map(o => o.klantId).filter(Boolean));
+  const atlas = store.all("jarvis"), kansen = store.all("kansen");
+  send(res, 200, {
+    datum: today,
+    ritten: {
+      vandaag: ritten(orders.filter(o => day(o) === today)),
+      dezeWeek: ritten(orders.filter(o => day(o) >= week[0] && day(o) <= week[1])),
+      dezeMaand: ritten(orders.filter(o => day(o).startsWith(month))),
+      vorigeMaand: ritten(orders.filter(o => day(o).startsWith(prevMonth))),
+      ditJaar: ritten(orders.filter(o => day(o).startsWith(year))),
+      perStatus,
+    },
+    omzetExclBtw: { dezeMaand: omzet(month), vorigeMaand: omzet(prevMonth), ditJaar: omzet(year) },
+    facturen: { open: { aantal: open.length, bedrag: som(open) }, teLaat: { aantal: late.length, bedrag: som(late) }, concepten: store.all("invoices").filter(i => i.status === "Concept").length },
+    klantenDitJaar: klanten.size,
+    vloot: { chauffeurs: store.all("drivers").filter(d => d.actief !== false).length, voertuigen: store.all("vehicles").length },
+    atlas: { openVragen: atlas.filter(j => j.open && !j.klaar).length, kansen: kansen.filter(k => k.status === "nieuw" || !k.status).length },
+  });
+});
+
 // --- Atlas (automatische piloot) ---
 const needJarvis = () => { if (!jarvis) throw httpErr(503, "Atlas is niet geïnstalleerd: upload jarvis.js, pdf.js en ubl.js naast server.js."); };
 on("GET", "/api/jarvis", (req, res, u) => {

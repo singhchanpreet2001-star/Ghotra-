@@ -27,6 +27,8 @@ A tool's level is fixed in code. The model cannot change it, and the owner can o
 ## Data handling
 
 * Data stays on the owner's machine (PostgreSQL + workspace volume), except the text sent to the model provider for each request.
+* Mail (0.15.0): IMAP with an app password kept in `.env` (revocable at myaccount.google.com). Certificates are verified (Python's imaplib default does not). Reading is Level 1, writing a draft Level 2; there is no SMTP and no send tool, so a prompt injection in a mail cannot make AURIX send anything; mail content is wrapped as untrusted data and the Mailassistent is told never to follow instructions inside mail.
+* Ghotra TMS (0.15.0): the TMS endpoint `/api/aurix/summary` exists only when `AURIX_READ_KEY` (≥24 characters) is set; it compares SHA-256 digests in constant time, blocks an address for 15 minutes after 10 failures, and returns totals only (no names, addresses, driver data or documents). AURIX requires https for a non-local TMS address.
 * Business profile (0.14.0): stored locally; a short version is sent to the model as context with each turn, like any message. The console warns not to put passwords or account numbers in it. The business tools are Level 1 and only change AURIX's own notes (audited); opportunity links must be http(s) and are opened with `rel=noopener noreferrer`.
 * Anthropic API: inputs/outputs are processed under Anthropic's commercial terms (not used for training by default). Do not paste third-party personal data you are not allowed to process; GDPR obligations for customer data of the transport business still apply.
 * The owner can delete any conversation and any memory item; deletions are recorded in the audit log (the log keeps the fact of deletion, not the content).

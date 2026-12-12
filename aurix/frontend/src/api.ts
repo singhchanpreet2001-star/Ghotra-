@@ -143,7 +143,7 @@ export interface Job {
   agent?: AgentId | null;
 }
 
-export type AgentId = "research" | "assistant" | "qa" | "opportunities" | "briefing";
+export type AgentId = "research" | "assistant" | "qa" | "opportunities" | "briefing" | "mail";
 
 export interface ProfileField {
   key: string;

@@ -30,7 +30,10 @@ from aurix.business.tools import business_tools
 from aurix.config import Settings, get_settings
 from aurix.core.orchestrator import Orchestrator
 from aurix.db import Database
+from aurix.integrations.mail import MailClient
+from aurix.integrations.mail_tools import mail_tools
 from aurix.integrations.mcp_client import MCPManager
+from aurix.integrations.tms import TmsClient, tms_tool
 from aurix.llm.anthropic_provider import AnthropicProvider
 from aurix.llm.base import LLMProvider
 from aurix.memory.embeddings import EmbeddingService
@@ -72,6 +75,8 @@ def build_registry(settings: Settings, weather: WeatherService | None = None) ->
         *agent_tools,
         *monitor_tools,
         *business_tools,
+        *mail_tools,
+        tms_tool,
     ]:
         reg.register(tool)
     if settings.science_search_enabled:
@@ -217,6 +222,15 @@ def create_app(
         app.state.orchestrator = Orchestrator(db, prov, app.state.tools, settings, emb)
         app.state.business = BusinessService(db)
         app.state.orchestrator.services["business"] = app.state.business
+        app.state.mail = MailClient(
+            settings.mail_user,
+            settings.mail_password.get_secret_value() if settings.mail_password else "",
+            settings.mail_imap_host,
+            settings.mail_imap_port,
+        )
+        app.state.tms = TmsClient(settings.tms_url, settings.tms_key.get_secret_value() if settings.tms_key else "")
+        app.state.orchestrator.services["mail"] = app.state.mail
+        app.state.orchestrator.services["tms"] = app.state.tms
 
         async def audit_event(action: str, detail: dict) -> None:
             async with db.sessionmaker() as s:

@@ -77,6 +77,14 @@ class Settings(BaseSettings):
     offsite_dir: Path | None = None
     offsite_keep: int = 14
     backup_key: SecretStr | None = None
+    # Ghotra TMS (read-only totals, 0.15.0): the TMS address and the key that is also set as AURIX_READ_KEY there
+    tms_url: str = ""
+    tms_key: SecretStr | None = None
+    # Mail (0.15.0): IMAP with an app password. AURIX reads and writes drafts; it has no way to send.
+    mail_user: str = ""
+    mail_password: SecretStr | None = None
+    mail_imap_host: str = "imap.gmail.com"
+    mail_imap_port: int = 993
     # Web Push (M5): notifications on the phone. The VAPID key is made on first start and kept here.
     push_enabled: bool = True
     push_key_file: Path = Path("./data/vapid_private.pem")

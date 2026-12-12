@@ -148,7 +148,7 @@ export function Home({
       {popup === "weather" && <WeatherMap home={hud?.weather?.place} onClose={() => setPopup(null)} />}
       {popup && popup !== "weather" && (
         <Modal title={TITLES[popup]} wide={popup === "business" || popup === "audit" || popup === "system" || popup === "agents" || popup === "links"} onClose={close}>
-          {popup === "business" && <Business onChange={refresh} filled={status?.business?.profile_filled ?? 0} />}
+          {popup === "business" && <Business onChange={refresh} filled={status?.business?.profile_filled ?? 0} mail={!!status?.subsystems?.mail?.startsWith("connected")} />}
           {popup === "planning" && <Planning onChange={refresh} onOpenConversation={openConversation} />}
           {popup === "agents" && <Agents onChange={refresh} onOpenConversation={openConversation} />}
           {popup === "links" && <Links onOpenConversation={openConversation} />}

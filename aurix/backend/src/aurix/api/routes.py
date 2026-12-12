@@ -176,6 +176,8 @@ async def status(request: Request) -> dict[str, Any]:
             else "off (AURIX_SUMMARIES_ENABLED=false)",
             "webhooks": "active" if st.webhooks.enabled else "off (AURIX_WEBHOOKS_ENABLED=false)",
             "mcp": _mcp_status(st.mcp),
+            "mail": f"connected ({st.mail.user}; read + drafts, no sending)" if st.mail.configured else "not connected",
+            "tms": "connected (read-only totals)" if st.tms.configured else "not connected",
             "smart_home": "not built (milestone M6)",
         },
     }
@@ -720,7 +722,7 @@ class JobIn(BaseModel):
     repeat: Literal["none", "hourly", "daily", "weekdays", "weekly", "monthly"] = "none"
     every: int = Field(default=1, ge=1, le=366)
     language: Literal["nl", "en", "pa"] = "nl"
-    agent: Literal["research", "assistant", "qa", "opportunities", "briefing"] | None = None
+    agent: Literal["research", "assistant", "qa", "opportunities", "briefing", "mail"] | None = None
 
 
 class JobPatch(BaseModel):
@@ -892,7 +894,7 @@ async def agent_profiles(request: Request) -> list[dict[str, Any]]:
 
 
 class AgentIn(BaseModel):
-    agent: Literal["research", "assistant", "qa", "opportunities", "briefing"]
+    agent: Literal["research", "assistant", "qa", "opportunities", "briefing", "mail"]
     objective: str = Field(min_length=3, max_length=10_000)
     budget_eur: float | None = Field(default=None, gt=0)
     tier: Literal["fast", "standard", "deep"] | None = None
@@ -983,7 +985,7 @@ class WebhookIn(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     action: Literal["notify", "task", "agent"] = "notify"
     instruction: str = Field(default="", max_length=4000)
-    agent: Literal["research", "assistant", "qa", "opportunities", "briefing"] | None = None
+    agent: Literal["research", "assistant", "qa", "opportunities", "briefing", "mail"] | None = None
 
 
 @owner.get("/webhooks")

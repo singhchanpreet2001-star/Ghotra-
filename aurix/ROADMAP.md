@@ -95,9 +95,10 @@ Owner's choices (2026-12-12): always-on machine decided later; remote access via
 - [x] Business profile ("Mijn bedrijf"), used in every turn and agent, kept current by AURIX (0.14.0)
 - [x] Opportunity agent ("Kansenzoeker"): scheduled scans for tenders, subsidies, customers, prices and rules; list with sources + next step (0.14.0)
 - [x] Daily briefing agent and a follow-up list of open work (0.14.0)
-- [ ] Drafting outgoing work for approval: offers, e-mails, tender answers (needs a mail connection: owner decision)
+- [x] Mail: read, search, reply drafts in Gmail (never sends); Mailassistent agent (0.15.0)
+- [x] Read-only TMS totals (no personal data) in briefing, Kansenzoeker and conversations (0.15.0)
+- [ ] Calendar (Google Calendar): appointments in the briefing, propose times
 - Financial agent: statement import, cash-flow, forecasts, scenarios; Belgian tax research with citations
-- Read-only connector to Ghotra TMS (orders, invoices) for business analysis
 - Home Assistant integration with per-entity permission levels
 
 ## M7 – Software factory & science lab

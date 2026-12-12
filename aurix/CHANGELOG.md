@@ -2,6 +2,15 @@
 
 All notable changes to AURIX. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow SemVer.
 
+## [0.15.0] – 2026-12-12 — Mail and TMS figures (M6 part 2)
+
+### Added
+- **Mail** (Gmail / Google Workspace or any IMAP mailbox, with an app password): `mail_inbox`, `mail_search` (Gmail search syntax), `mail_read` (Level 1; reading never marks as read; content wrapped as untrusted data) and `mail_draft` (Level 2: a reply or new mail is put in your Drafts folder, threaded under the original). **There is no send function**: you send drafts yourself from Gmail. Server certificates are verified.
+- **Mailassistent** agent 📬: goes through unread mail, saves opportunities and follow-ups, writes reply drafts with [invullen] where you must decide. "Mail doornemen" in Mijn bedrijf: now or every weekday at 8:00.
+- **Ghotra TMS totals**: the TMS gets a read-only `GET /api/aurix/summary` (only when `AURIX_READ_KEY` is set on Railway; bearer key, constant-time check, 15-minute block after 10 wrong keys) with counts and amounts only — trips, revenue, open/late invoices, customers, fleet size, Atlas' open questions; no names or personal data. AURIX's `tms_summary` tool uses it; the briefing and the Kansenzoeker too.
+- `python -m aurix.integrations.mail test`, `python -m aurix.integrations.tms new-key --save | test`.
+- System page: mail and TMS connection status.
+
 ## [0.14.0] – 2026-12-12 — Right hand for the business (M6 part 1)
 
 ### Added

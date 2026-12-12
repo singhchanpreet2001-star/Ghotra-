@@ -200,6 +200,52 @@ Hoort AURIX je niet? Kijk in Windows bij **Instellingen → Systeem → Geluid**
 
 AURIX bereidt voor en stelt voor; jij beslist. Hij mailt, belt of koopt niets zonder jouw goedkeuring.
 
+## Mail koppelen (Gmail / Google Workspace)
+
+AURIX leest je mail en zet antwoorden klaar als **concept** in je Gmail. Hij kan zelf **niets verzenden**: jij opent het concept in Gmail, leest het na en klikt op Verzenden. Een concept maken vraagt eerst jouw goedkeuring in AURIX.
+
+1. Ga op je laptop naar **myaccount.google.com** en log in met je bedrijfsmail.
+2. **Beveiliging** → zet **Verificatie in 2 stappen** aan (als dat nog niet zo is).
+3. Zoek bovenaan naar **App-wachtwoorden**. Naam: `AURIX` → **Maken**. Je krijgt een code van 16 letters. Laat dat venster open. (Zie je "App-wachtwoorden" niet bij een Google Workspace-account, dan heeft de beheerder het uitgezet: zet het aan in admin.google.com → Beveiliging, of vraag het mij.)
+4. Open `aurix\backend\.env` in Kladblok en zet onderaan:
+   ```
+   AURIX_MAIL_USER=jouw@bedrijfsmail.be
+   AURIX_MAIL_PASSWORD=de16letterszonderspaties
+   ```
+   Bewaar. Plak dat wachtwoord nooit in een chat.
+5. Test in PowerShell (in `aurix\backend`):
+   ```
+   .\.venv\Scripts\python.exe -m aurix.integrations.mail test
+   ```
+   Je ziet "Gelukt: AURIX kan je mailbox lezen (… ongelezen)".
+6. Herstart `aurix-server`. In **Mijn bedrijf** staat nu **📬 Mail doornemen**: **Nu doornemen** of **Elke werkdag automatisch** (8 uur). Je kan ook gewoon vragen: "AURIX, heb ik vandaag belangrijke mails?" of "Schrijf een antwoord aan Jan over de prijsvraag".
+
+Wil je AURIX later loskoppelen: verwijder het app-wachtwoord op myaccount.google.com. Dan kan hij meteen niet meer in je mailbox.
+
+## TMS koppelen (alleen cijfers)
+
+AURIX krijgt uit je TMS alleen **totalen**: aantal ritten en hun waarde (vandaag, deze week, deze maand, vorige maand, dit jaar), omzet, open en te late facturen, aantal klanten, chauffeurs en voertuigen, en hoeveel vragen Atlas open heeft. **Geen** namen, adressen, chauffeursgegevens of documenten.
+
+1. **De TMS-update online zetten.** De nieuwe code staat op GitHub (branch `claude/aurix-architecture-plan-beewfb`). Railway bouwt je TMS van een vaste branch (meestal `main`). De update moet dus eerst naar die branch. Dat kan ik voor je klaarzetten als pull request; jij klikt dan op GitHub op **Merge**. Railway zet de nieuwe versie daarna zelf online.
+2. **Een sleutel maken** (PowerShell, in `aurix\backend`):
+   ```
+   .\.venv\Scripts\python.exe -m aurix.integrations.tms new-key --save
+   ```
+   De sleutel staat nu in `.env` als `AURIX_TMS_KEY` en wordt ook getoond.
+3. **Dezelfde sleutel in Railway zetten:** railway.app → je TMS-project → je service → **Variables** → **New Variable**. Naam `AURIX_READ_KEY`, waarde = de sleutel uit stap 2 → **Add**. Railway herstart het TMS.
+4. **Het adres van je TMS in `.env` zetten:** het adres waarmee je het TMS opent (Railway → **Settings** → **Domains**), bijvoorbeeld:
+   ```
+   AURIX_TMS_URL=https://jouw-tms.up.railway.app
+   ```
+5. Test:
+   ```
+   .\.venv\Scripts\python.exe -m aurix.integrations.tms test
+   ```
+   Je ziet "Gelukt. Ritten deze maand: …". Herstart `aurix-server`.
+6. Vraag bijvoorbeeld: "AURIX, hoe gaat het deze maand met de zaak?" De briefing en de Kansenzoeker gebruiken de cijfers ook.
+
+Na 10 foute sleutels blokkeert het TMS 15 minuten. Om AURIX los te koppelen: verwijder `AURIX_READ_KEY` in Railway.
+
 ## Agents en bewaakte pagina's
 
 - Klik bovenaan op **Agents**. Kies een agent:

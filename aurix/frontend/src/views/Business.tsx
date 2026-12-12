@@ -19,6 +19,8 @@ const KIND_NL: Record<string, string> = {
 const SCAN_TEXT =
   "Zoek nieuwe kansen voor mijn bedrijf: aanbestedingen, subsidies, mogelijke klanten en partners, prijzen en nieuwe regels met een deadline. Bewaar alleen echte, controleerbare kansen.";
 const BRIEFING_TEXT = "Maak mijn briefing voor vandaag.";
+const MAIL_TEXT =
+  "Neem mijn ongelezen mail van de laatste dag door: wat is dringend, bewaar kansen en opvolgpunten, en zet antwoorden klaar als concept waar dat duidelijk nodig is.";
 
 function localStamp(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -43,7 +45,7 @@ function daysLeft(deadline: string | null): string {
   return `nog ${days} dag${days === 1 ? "" : "en"} (${deadline})`;
 }
 
-function Autopilot({ onChange }: { onChange: () => void }) {
+function Autopilot({ onChange, mail }: { onChange: () => void; mail: boolean }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const load = useCallback(() => api.jobs().then(setJobs).catch(() => undefined), []);
@@ -52,6 +54,7 @@ function Autopilot({ onChange }: { onChange: () => void }) {
   }, [load]);
   const scan = jobs.find((j) => j.kind === "task" && j.agent === "opportunities");
   const brief = jobs.find((j) => j.kind === "task" && j.agent === "briefing");
+  const inbox = jobs.find((j) => j.kind === "task" && j.agent === "mail");
   const act = async (f: () => Promise<unknown>, done: string) => {
     setMsg(null);
     try {
@@ -106,6 +109,33 @@ function Autopilot({ onChange }: { onChange: () => void }) {
               act(
                 () => api.createJob({ kind: "task", title: "📋 Dagelijkse briefing", text: BRIEFING_TEXT, start: next(7, 30), repeat: "weekdays", agent: "briefing" }),
                 "Elke werkdag om 7u30 krijg je je briefing.",
+              )
+            }
+          >
+            Elke werkdag automatisch
+          </button>
+        )}
+      </div>
+      <div className="biz-auto-row">
+        <div>
+          <strong>📬 Mail doornemen</strong>
+          <div className="muted small">
+            {!mail ? "Mail is nog niet gekoppeld (zie de handleiding: Mail koppelen)" : inbox ? `Automatisch: ${inbox.when}` : "Elke werkdag om 8 uur, ±€0,20 per keer · antwoorden als concept, jij verstuurt"}
+          </div>
+        </div>
+        <button className="chip" disabled={!mail} onClick={() => act(() => api.startAgent("mail", MAIL_TEXT), "De Mailassistent leest je mail. Je krijgt een melding als hij klaar is.")}>
+          Nu doornemen
+        </button>
+        {inbox ? (
+          <button className="chip danger" onClick={() => act(() => api.deleteJob(inbox.id), "Automatisch mail doornemen staat uit.")}>Automatisch uit</button>
+        ) : (
+          <button
+            className="chip on"
+            disabled={!mail}
+            onClick={() =>
+              act(
+                () => api.createJob({ kind: "task", title: "📬 Mail doornemen", text: MAIL_TEXT, start: next(8, 0), repeat: "weekdays", agent: "mail" }),
+                "Elke werkdag om 8 uur neemt AURIX je mail door.",
               )
             }
           >
@@ -296,11 +326,11 @@ function Profile({ onChange }: { onChange: () => void }) {
   );
 }
 
-export function Business({ onChange, filled }: { onChange: () => void; filled: number }) {
+export function Business({ onChange, filled, mail }: { onChange: () => void; filled: number; mail: boolean }) {
   const [tab, setTab] = useState<Tab>(filled ? "kansen" : "profiel");
   return (
     <div className="biz">
-      <Autopilot onChange={onChange} />
+      <Autopilot onChange={onChange} mail={mail} />
       <div className="biz-tabs">
         {(
           [

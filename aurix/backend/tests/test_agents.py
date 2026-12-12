@@ -52,6 +52,7 @@ def test_agent_run_uses_only_its_tools_and_reports(client: TestClient, provider:
         "qa",
         "opportunities",
         "briefing",
+        "mail",
     ]
 
 

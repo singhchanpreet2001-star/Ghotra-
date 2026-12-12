@@ -9,6 +9,7 @@ const EXAMPLES: Record<AgentId, string> = {
   qa: "Controleer het rapport documents/offerte.pdf: kloppen de bedragen en de btw?",
   opportunities: "Zoek nieuwe aanbestedingen en subsidies voor mijn transportbedrijf met een deadline in de komende 2 maanden.",
   briefing: "Maak mijn briefing voor vandaag.",
+  mail: "Neem mijn ongelezen mail van de laatste 2 dagen door en zet antwoorden klaar als concept.",
 };
 
 function RunCard({ run, onStop, onOpen, now }: { run: AgentRun; onStop: () => void; onOpen: () => void; now: Date }) {

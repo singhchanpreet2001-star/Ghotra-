@@ -153,7 +153,7 @@ export function Planning({ onChange, onOpenConversation }: { onChange: () => voi
                   {j.kind === "task" && <div className="muted small">{j.text}</div>}
                   <div className="muted small">
                     {j.when}
-                    {j.agent && <> · door {{ research: "🔎 Onderzoeker", assistant: "🗂 Assistent", qa: "✅ Controleur", opportunities: "💡 Kansenzoeker", briefing: "📋 Briefing" }[j.agent]}</>}
+                    {j.agent && <> · door {{ research: "🔎 Onderzoeker", assistant: "🗂 Assistent", qa: "✅ Controleur", opportunities: "💡 Kansenzoeker", briefing: "📋 Briefing", mail: "📬 Mailassistent" }[j.agent]}</>}
                     {j.runs > 0 && <> · {j.runs}× · laatst: {STATUS[j.last_status ?? ""] ?? j.last_status}</>}
                     {j.last_cost_eur != null && j.last_cost_eur > 0 && <> · €{j.last_cost_eur.toFixed(3)}</>}
                   </div>
